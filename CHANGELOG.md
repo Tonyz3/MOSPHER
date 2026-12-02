@@ -1,5 +1,81 @@
 # Changelog
 
+## Publishing system — 02 December 2026
+
+Creator authentication, database-backed publications and the editorial
+verification record.
+
+### Added
+
+- **Real creator accounts.** `/api/auth/signup`, `/login`, `/logout` and
+  `/session` with server-side sessions, validation and friendly field errors.
+  Supabase Auth is used when its public env vars are configured; otherwise a
+  clearly labelled local file store keeps the workflow testable.
+- **Publishing repository.** `lib/publishing/*` contains the shared types,
+  validation, Supabase adapter, local adapter, auth helpers and public story
+  mapping. Drafts, structured sources, linked assets, corrections, retractions
+  and publication state all persist.
+- **Creator Studio.** `/studio` now lists the signed-in creator's real stories
+  with counts, verification state and freshness. `/studio/new` creates and edits
+  persisted drafts with structured source rows, asset toggles, reader preview
+  and a publish gate. `/studio/profile` edits the public byline.
+- **Database-backed public pages.** `/news`, `/news/[slug]`, the homepage
+  lead/latest rail, topic desks, RSS and sitemap read published stories from the
+  repository and merge them with the fixture archive. New publications appear
+  immediately; drafts never do.
+- **Supabase model and RLS.**
+  `supabase/migrations/20261202090000_publishing_system.sql` adds the
+  five-state publication verification enum, profile bootstrap trigger,
+  publications, structured sources, assets, publication-assets, corrections,
+  retraction fields, indexes, updated-at triggers and row-level security.
+  `supabase/schema.sql` is the consolidated fresh-install schema.
+- **Published record behaviour.** Corrections append dated entries and set the
+  story to `corrected`; retraction stores a public reason and sets `retracted`.
+  Neither deletes the URL or the original record.
+
+### Changed
+
+- **Auth and publishing are no longer previews.** The forms create real
+  sessions, the editor writes to the repository instead of `localStorage`, and
+  Publish performs the real state transition after checking sources and assets.
+- **Studio identity and backend state.** The demo “Ada Nwosu” shell is replaced
+  by the signed-in profile; the sidebar states whether Supabase or the local
+  development store is active.
+- **Verification count** in the auth shell now reads five states, matching
+  `lib/types.ts`, the standards page and the database enum.
+- **Runtime dependencies** now include `@supabase/supabase-js` and
+  `@supabase/ssr`, the only additions in this pass.
+
+### Hardened
+
+- **Authority is server-side.** API routes resolve the session themselves and
+  ownership is checked in the repository; the client never supplies an author
+  id. Anonymous writes return 401 and cross-user writes return 403.
+- **Passwords and sessions.** The local fallback uses scrypt with per-user salts;
+  session tokens are random 256-bit values stored only as SHA-256 hashes in an
+  httpOnly, same-site cookie. No plaintext password is written.
+- **Publication gate.** Two structured sources and at least one linked asset are
+  required before publication. Corrected and retracted states require their
+  supporting record. Invalid URLs and unknown asset symbols are rejected.
+- **Correction log is append-only.** There is no update or delete policy for
+  corrections in Postgres, and the local adapter only appends.
+- **Public reads are scoped.** Supabase anon reads are limited by RLS to
+  `published` publications and their sources/assets/corrections.
+
+### Verified
+
+- `tsc --noEmit`, `brand:check` and `next build` all pass.
+- 43/43 publishing checks on a production build against a temporary local store:
+  signup/login/logout, anonymous redirect, validation, draft create/edit,
+  publish, public render with linked sources, wire/homepage/RSS presence,
+  correction, retraction, profile update, duplicate email, wrong password,
+  publish gates, correction/retraction-before-publication, invalid source URL,
+  anonymous denial and cross-user denial.
+- Local store inspection confirmed hashed passwords and session tokens, and
+  persistence across a server restart.
+- The Supabase adapter and migration are typechecked but **not** executed here:
+  no Supabase project or env file exists in this workspace.
+
 ## Milestone 2 — 02 December 2026
 
 Light editorial system and a full intelligence homepage.

@@ -11,7 +11,7 @@ This repository contains the complete frontend, light editorial system and intel
 ## What is in this build
 
 - **A full editorial frontend** — homepage, the wire, article pages, markets, asset detail pages, event tracker, creator programme, membership, about, standards, contact and legal pages.
-- **Creator Studio** — a working dashboard shell and a functional draft editor with a publish checklist, preview mode and local autosave.
+- **Creator Studio** — authenticated creator accounts, a persisted draft editor with structured sources, asset linking, a publish checklist and reader preview, plus dated corrections, retraction and byline editing. Supabase Auth/Postgres when configured; a clearly labelled local file store otherwise.
 - **A real design system** — self-hosted type, tokens, components, motion and responsive layouts, built for the brand rather than borrowed from a template.
 - **Server-side market data** — keyless CoinGecko through `/api/markets`, cached for 30–60 seconds, with global aggregates, Alternative.me sentiment and a desk-curated DexScreener watchlist. Every source and live/sample state is labelled.
 - **Search** — a keyboard-first command palette (`⌘K` / `/`) across stories, events, assets and pages.
@@ -39,9 +39,15 @@ Without `COINGECKO_API_KEY` the public CoinGecko endpoints are still used. If Co
 | --- | --- | --- |
 | `COINGECKO_API_KEY` | Server-side CoinGecko key for live prices | No |
 | `NEXT_PUBLIC_SITE_URL` | Canonical origin for metadata, sitemap and RSS | No (defaults to `https://mospher.news`) |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL (next milestone) | No |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key (next milestone) | No |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key (next milestone) | No |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL; enables Supabase Auth and Postgres publishing | No |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key; used with RLS | No |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key (unused by the creator workflow) | No |
+| `MOSPHER_DATA_DIR` | Directory for the local development publishing store | No (defaults to `.data/`) |
+
+Without the two public Supabase values, signup/login and publishing use a local
+file store and the studio labels it **Local dev**. Apply
+`supabase/migrations/20261202090000_publishing_system.sql` before pointing at a
+Supabase project.
 
 ## Scripts
 
@@ -70,9 +76,10 @@ Without `COINGECKO_API_KEY` the public CoinGecko endpoints are still used. If Co
 | `/about` | Why MOSPHER exists, the desk, roadmap |
 | `/standards` | Verification, independence, corrections, AI and privacy policy |
 | `/contact` | Desk contact form (hands off to email) |
-| `/login`, `/signup` | Auth UI shell (validated, intentionally not connected) |
-| `/studio` | Creator Studio dashboard |
-| `/studio/new` | Story editor with publish checklist and preview |
+| `/login`, `/signup` | Real signup/login/logout |
+| `/studio` | Creator Studio dashboard for the signed-in creator |
+| `/studio/new` | Persisted story editor with sources, assets, preview and publish gate |
+| `/studio/profile` | Public byline and profile settings |
 | `/legal/terms`, `/legal/privacy` | Legal placeholders |
 | `/rss.xml`, `/sitemap.xml`, `/robots.txt` | Syndication and discovery |
 
@@ -88,11 +95,14 @@ components/
   brand/ ui/ site/ home/ markets/ news/ studio/ auth/
 lib/
   content/          Typed editorial content, topic desks and creator profiles
+  publishing/       Shared types, validation, Supabase adapter, local store, auth and public mapping
   markets.ts        Snapshot builder: live CoinGecko or labelled sample
   sentiment.ts      Alternative.me Fear & Greed, server-side
   dexscreener.ts    Curated Solana token watchlist, server-side
   types.ts          Shared domain types
-supabase/schema.sql Initial relational model (not yet connected)
+supabase/
+  schema.sql        Consolidated fresh-install schema
+  migrations/       Incremental publishing system migration with RLS
 public/fonts/       Self-hosted Newsreader, Instrument Sans, JetBrains Mono
 scripts/            Font fetch + brand guard
 ```
@@ -117,4 +127,10 @@ scripts/            Font fetch + brand guard
 
 ## Status
 
-Milestone 2 (light editorial system + full homepage) is implemented. Authentication, persistence, billing and on-chain payouts are **not** connected; every affected surface states this explicitly. See `DEVELOPMENT_STATUS.md` for the verified build state.
+Milestone 2 (light editorial system, full homepage and creator publishing) is
+implemented. Creator accounts, drafts, publication, corrections and retractions
+are real. The Supabase adapter and RLS migration are written but have not been
+exercised against a live project, so this workspace verifies the labelled local
+fallback. Billing and on-chain payouts are **not** connected; every affected
+surface states this explicitly. See `DEVELOPMENT_STATUS.md` for the verified
+build state.

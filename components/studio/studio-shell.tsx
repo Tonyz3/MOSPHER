@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   Coins,
   FileText,
   LayoutDashboard,
+  LogOut,
   Menu,
   PenLine,
   Settings,
@@ -19,12 +20,14 @@ import {
 } from 'lucide-react';
 import { Logo, LogoMark } from '@/components/brand/logo';
 import { Avatar } from '@/components/ui/avatar';
+import type { BackendMode, PublishingProfile } from '@/lib/publishing/types';
 
 const nav = [
   { label: 'Overview', href: '/studio', icon: LayoutDashboard },
   { label: 'New story', href: '/studio/new', icon: PenLine },
   { label: 'Drafts', href: '/studio#drafts', icon: FileText },
   { label: 'Verification', href: '/studio#verification', icon: ShieldCheck },
+  { label: 'Profile', href: '/studio/profile', icon: Settings },
   { label: 'Payouts', href: '/studio#payouts', icon: Coins },
   { label: 'Audience', href: '/studio#audience', icon: BarChart3 },
 ];
@@ -34,9 +37,28 @@ const external = [
   { label: 'Back to site', href: '/', icon: ArrowLeft },
 ];
 
-export function StudioShell({ children }: { children: React.ReactNode }) {
+const initialsFor = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || 'MO';
+
+export function StudioShell({
+  children,
+  profile,
+  backend,
+}: {
+  children: React.ReactNode;
+  profile: PublishingProfile;
+  backend: BackendMode;
+}) {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const initials = initialsFor(profile.displayName);
 
   useEffect(() => {
     setOpen(false);
@@ -51,7 +73,19 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
     };
   }, [open]);
 
-  const current = nav.find((item) => item.href === pathname)?.label ?? 'New story';
+  const current =
+    nav.find((item) => item.href === pathname)?.label ??
+    (pathname.startsWith('/studio/new') ? 'Story editor' : 'Studio');
+
+  const signOut = async () => {
+    setSigningOut(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      router.push('/login');
+      router.refresh();
+    }
+  };
 
   const sidebar = (
     <div className="flex h-full flex-col">
@@ -64,14 +98,16 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
 
       <div className="border-b border-line p-3">
         <div className="flex items-center gap-2.5 rounded-xs border border-line bg-panel/50 px-2.5 py-2">
-          <Avatar author={{ initials: 'AN', name: 'Ada Nwosu' }} size="sm" />
+          <Avatar author={{ initials, name: profile.displayName }} size="sm" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] text-paper">Ada Nwosu</p>
+            <p className="truncate text-[11px] text-paper">{profile.displayName}</p>
             <p className="truncate font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-              Pro workspace
+              @{profile.username} · {profile.role}
             </p>
           </div>
-          <Settings size={12} className="shrink-0 text-faint" />
+          <Link href="/studio/profile" aria-label="Edit profile" className="shrink-0 text-faint hover:text-paper">
+            <Settings size={12} />
+          </Link>
         </div>
       </div>
 
@@ -116,16 +152,36 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
       <div className="border-t border-line p-3">
         <div className="border border-line bg-panel/40 p-3">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">Next payout</span>
-            <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-up">Settled</span>
+            <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
+              Backend
+            </span>
+            <span
+              className={`font-mono text-[8px] uppercase tracking-[0.1em] ${
+                backend === 'supabase' ? 'text-up' : 'text-signal'
+              }`}
+            >
+              {backend === 'supabase' ? 'Connected' : 'Local dev'}
+            </span>
           </div>
-          <p className="tnum mt-1.5 font-display text-lg leading-none text-paper">12.40 SOL</p>
+          <p className="tnum mt-1.5 font-display text-lg leading-none text-paper">
+            {backend === 'supabase' ? 'Supabase' : 'File store'}
+          </p>
           <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-            Fri 05 Dec · splits applied
+            {backend === 'supabase'
+              ? 'Postgres · RLS enforced'
+              : 'Supabase env vars not configured'}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={signOut}
+          disabled={signingOut}
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xs border border-line px-2 py-2 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted transition-colors hover:border-line-strong hover:text-paper disabled:opacity-50"
+        >
+          <LogOut size={11} /> {signingOut ? 'Signing out…' : 'Sign out'}
+        </button>
         <p className="mt-3 flex items-center gap-1.5 font-mono text-[7.5px] uppercase tracking-[0.12em] text-faint">
-          <LogoMark className="h-3 w-3" /> Demo workspace
+          <LogoMark className="h-3 w-3" /> Creator workspace
         </p>
       </div>
     </div>
@@ -155,26 +211,36 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
               <span className="truncate text-paper-dim">{current}</span>
             </div>
 
-            <span className="ml-2 hidden rounded-full border border-signal/30 bg-signal/5 px-2 py-0.5 font-mono text-[7.5px] uppercase tracking-[0.14em] text-signal sm:block">
-              Preview
+            <span
+              className={`ml-2 hidden rounded-full border px-2 py-0.5 font-mono text-[7.5px] uppercase tracking-[0.14em] sm:block ${
+                backend === 'supabase'
+                  ? 'border-up/30 bg-up/5 text-up'
+                  : 'border-signal/30 bg-signal/5 text-signal'
+              }`}
+            >
+              {backend === 'supabase' ? 'Supabase' : 'Local dev'}
             </span>
 
             <div className="ml-auto flex items-center gap-3">
               <Link
-                href="/"
+                href={`/studio/profile`}
                 className="hidden items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-faint transition-colors hover:text-paper sm:inline-flex"
               >
-                View site <ArrowUpRight size={11} />
+                Profile <ArrowUpRight size={11} />
               </Link>
               <span className="hidden h-5 w-px bg-line sm:block" />
-              <Link href="/news" className="flex items-center gap-2">
-                <Avatar author={{ initials: 'AN', name: 'Ada Nwosu' }} size="sm" />
-                <span className="hidden text-[11px] text-paper-dim md:block">Ada Nwosu</span>
+              <Link href="/studio/profile" className="flex items-center gap-2">
+                <Avatar author={{ initials, name: profile.displayName }} size="sm" />
+                <span className="hidden text-[11px] text-paper-dim md:block">
+                  {profile.displayName}
+                </span>
               </Link>
             </div>
           </header>
 
-          <div className="min-w-0 flex-1">{children}</div>
+          <main id="main" className="min-w-0 flex-1">
+            {children}
+          </main>
         </div>
       </div>
 

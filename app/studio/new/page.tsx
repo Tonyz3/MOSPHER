@@ -1,24 +1,18 @@
+import { notFound, redirect } from 'next/navigation';
 import { StoryEditor } from '@/components/studio/story-editor';
-import { storyBySlug } from '@/lib/content/stories';
+import { getMyArticle } from '@/lib/publishing/articles';
+import { getCurrentProfile } from '@/lib/publishing/auth';
+import { publishingBackend } from '@/lib/publishing/config';
 import { buildMetadata } from '@/lib/seo';
-import type { StoryBlock, Verification } from '@/lib/types';
+import type { Article } from '@/lib/publishing/types';
 
 export const metadata = buildMetadata({
-  title: 'New story',
+  title: 'Story editor',
   path: '/studio/new',
   noIndex: true,
 });
 
-const blocksToText = (blocks: StoryBlock[]) =>
-  blocks
-    .map((block) => {
-      if (block.type === 'h2') return `## ${block.text}`;
-      if (block.type === 'p') return block.text;
-      if (block.type === 'quote') return `“${block.text}”${block.attribution ? ` — ${block.attribution}` : ''}`;
-      if (block.type === 'list') return block.items.map((item) => `- ${item}`).join('\n');
-      return `${block.title}: ${block.text}`;
-    })
-    .join('\n\n');
+export const dynamic = 'force-dynamic';
 
 export default async function NewStoryPage({
   searchParams,
@@ -26,19 +20,17 @@ export default async function NewStoryPage({
   searchParams: Promise<{ draft?: string }>;
 }) {
   const { draft } = await searchParams;
-  const story = draft ? storyBySlug(draft) : undefined;
+  const profile = await getCurrentProfile();
+  if (!profile) redirect('/login?next=/studio/new');
+  let article: Article | undefined;
 
-  const seed = story
-    ? {
-        title: story.title,
-        dek: story.dek,
-        category: story.category,
-        verification: story.verification as Verification,
-        body: blocksToText(story.blocks),
-        sources: story.sources.map((source) => `${source.publisher} — ${source.title}`),
-        assets: story.assets,
-      }
-    : undefined;
+  if (draft) {
+    try {
+      article = await getMyArticle(draft);
+    } catch {
+      notFound();
+    }
+  }
 
-  return <StoryEditor seed={seed} draftSlug={draft} />;
+  return <StoryEditor article={article} backend={publishingBackend()} />;
 }

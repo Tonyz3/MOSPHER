@@ -66,9 +66,10 @@ These are non-negotiable and are reflected in the interface, not just the copy.
 ├── /about                Why MOSPHER exists, the desk, roadmap
 ├── /standards            Verification, independence, corrections, AI, privacy
 ├── /contact              Desk contact
-├── /login /signup        Auth shell
-├── /studio               Creator Studio dashboard
-│   └── /studio/new       Story editor (also ?draft=[slug])
+├── /login /signup        Real account signup and sign-in
+├── /studio               Authenticated Creator Studio dashboard
+│   ├── /studio/new       Persisted story editor (?draft=[id])
+│   └── /studio/profile   Byline and profile settings
 ├── /legal/terms
 ├── /legal/privacy
 └── /rss.xml /sitemap.xml /robots.txt
@@ -134,10 +135,12 @@ The homepage must communicate the whole product in one scroll, with real interac
 
 ### 7.8 Creator Studio
 
-- Persistent sidebar with workspace identity, navigation and payout summary.
-- Dashboard: KPI cards, 14-day audience chart, traffic sources, drafts table, verification queue, payouts, best-performing story and tracked event.
-- Editor: headline, standfirst, desk, verification state, body; live publish checklist; source rows; asset toggles; reader preview; debounced local autosave; explicit “publishing is not connected” state.
-- Opening a draft from the dashboard seeds the editor from real content (`/studio/new?draft=slug`).
+- Persistent sidebar with the signed-in creator's identity, navigation and a labelled backend (Supabase or local development store).
+- Dashboard: KPI cards, 14-day audience chart (illustrative), traffic sources (illustrative), the creator's real story list with status and verification, verification queue, payouts (illustrative) and tracked event.
+- Editor: headline, standfirst, desk, verification state, body; live publish checklist; structured source rows (publisher, document, optional URL); asset toggles; reader preview; persisted drafts; publish gate requiring two sources and one asset.
+- Published records: dated correction log and retraction action with a public reason. Both keep the URL and original record online.
+- Opening a draft from the dashboard loads the persisted article (`/studio/new?draft=<id>`).
+- Profile settings edit display name, username and bio.
 
 ### 7.9 Membership
 
@@ -146,10 +149,12 @@ The homepage must communicate the whole product in one scroll, with real interac
 - Billing FAQ.
 - “No paid coverage” reassurance.
 
-### 7.10 Auth shell
+### 7.10 Authentication
 
-- Validated login and sign-up forms with password visibility toggle and plan/role context from the query string.
-- On submit, an explicit preview state: no account is created, with a route into the Studio demo.
+- Real signup, login, logout and session endpoints.
+- Supabase Auth when its public env vars are configured; otherwise a labelled local store with scrypt-hashed passwords and hashed session tokens.
+- `/studio` routes require a session and redirect anonymous visitors to `/login?next=…`.
+- Supabase email-confirmation projects show a confirmation state instead of a fake session.
 - No fake OAuth providers.
 
 ### 7.11 Standards and legal
@@ -194,7 +199,11 @@ CreatorProfile { handle, name, role, beat, bio, sourceCount,
 Plan           { id, name, summary, monthly, annual, cta, href, features[] }
 ```
 
-The Supabase schema in `supabase/schema.sql` is the intended relational home for stories, events, sources, assets, token associations, profiles and payments. It is **not** wired up in this milestone.
+The Supabase schema in `supabase/schema.sql` and
+`supabase/migrations/20261202090000_publishing_system.sql` is the relational
+home for profiles, publications, sources, assets, corrections, events, token
+associations and payments. Publishing uses it when Supabase is configured; a
+labelled local file store is the fallback for environments without Supabase.
 
 ## 9. Monetisation
 
@@ -237,16 +246,19 @@ No advertising in the editorial feed. Commercial placements, if introduced, must
 - Studio figures and payout records are explicitly labelled illustrative; no payment is claimed as settled.
 - Newsletter sign-ups in this build are stored in the browser only, and the success message says so.
 - Contact form hands off to the user’s email client; nothing is stored server-side.
-- Auth forms validate but create nothing, and say so.
+- Authentication and publishing are real when a backend is configured. Without
+  Supabase, the local development store is labelled in the studio and auth form;
+  no duplicate or cross-user write is permitted by either backend.
+- Published stories, corrections and retractions are read from the repository.
+  Drafts never appear on public routes.
 
 ## 13. Non-goals for milestone 2
 
-- Real authentication, sessions or protected routes.
-- Database persistence or publishing.
 - Payments, subscriptions or on-chain settlement.
 - Real-time websockets or order-book data.
 - Token creation, trading or wallet connection.
-- A CMS admin beyond the Studio demo.
+- A full CMS admin beyond the Creator Studio.
+- Editorial moderation and scheduling beyond the publish gate.
 - Multi-language content.
 
 ## 14. Decisions and rationale
@@ -254,19 +266,19 @@ No advertising in the editorial feed. Commercial placements, if introduced, must
 | Decision | Rationale |
 | --- | --- |
 | Next.js App Router with React Server Components | Content is static and SEO-critical; server rendering avoids shipping editorial data to the client and gives per-route metadata. |
-| Static editorial content in typed TS modules | No CMS in scope; typed content catches errors at build time and is trivial to migrate to Supabase later. |
+| Static editorial content in typed TS modules, with database-published stories merged in | Fixtures seed the archive and catch errors at build time; creator publications come from the repository without changing the shared `Story` shape. |
 | Keyless public market data with an explicit fallback mode | Empty price fields look broken; unlabelled sample prices violate the brief. A labelled fallback is honest and demonstrates the full UI. |
 | Light editorial page with scoped dark market panels | Reads as a publication rather than a terminal, while keeping data visually distinct and legible. |
 | Generated SVG artwork | No licensed imagery available; deterministic visuals keep the site cohesive and fast. |
-| Local-only demo interactions (newsletter, auth, studio save) | No backend in scope. Every simulated action states its limitation rather than faking success. |
+| Local-only demo interactions (newsletter, payouts, billing) | No payment backend in scope. Every simulated action states its limitation rather than faking success. Publishing and auth use Supabase when configured and a labelled local store otherwise. |
 | Fictional bylines and sample stories | Avoids attributing invented claims to real people or outlets; all content is clearly flagged as preview material in the footer. |
 | Newsreader + Instrument Sans + JetBrains Mono | Distinctive editorial voice with strong data legibility; all open-licensed and self-hosted. |
 | 80/20 creator split and plan pricing | Concrete enough to demo the business model; deliberately documented as provisional. |
 
 ## 15. Next milestones
 
-1. **Backend foundation** — Supabase auth, profiles, RLS, publication CRUD, source attachments.
-2. **Live editorial operations** — moderation queue, verification workflow, corrections logging, scheduled publishing.
+1. **Supabase verification** — apply the publishing migration to a staging project, exercise auth, RLS, drafts, publishing, corrections and retractions, then add automated tests.
+2. **Live editorial operations** — moderation queue, scheduled publishing and a reviewer role.
 3. **Membership** — Stripe subscriptions, entitlement gating, billing portal.
 4. **Creator payouts** — Solana wallet verification, splits, signed receipts, public payout records.
 5. **Market depth** — historical charts, watchlists, alerts, additional venues.

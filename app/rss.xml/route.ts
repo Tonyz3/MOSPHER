@@ -1,5 +1,5 @@
-import { stories } from '@/lib/content/stories';
 import { site } from '@/lib/content/site';
+import { getPublishedStories } from '@/lib/publishing/public';
 
 const escapeXml = (value: string) =>
   value
@@ -9,9 +9,11 @@ const escapeXml = (value: string) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
 
-export const dynamic = 'force-static';
+/** Published stories are read from the database, so the feed is generated per request. */
+export const dynamic = 'force-dynamic';
 
-export function GET() {
+export async function GET() {
+  const stories = await getPublishedStories();
   const sorted = [...stories].sort(
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
   );
@@ -47,7 +49,7 @@ ${items}
   return new Response(xml, {
     headers: {
       'Content-Type': 'application/rss+xml; charset=utf-8',
-      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+      'Cache-Control': 'no-store',
     },
   });
 }

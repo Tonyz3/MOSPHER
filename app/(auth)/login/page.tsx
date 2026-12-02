@@ -1,4 +1,5 @@
 import { AuthForm } from '@/components/auth/auth-form';
+import { publishingBackend } from '@/lib/publishing/config';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -8,6 +9,11 @@ export const metadata = buildMetadata({
   noIndex: true,
 });
 
-export default function LoginPage() {
-  return <AuthForm mode="login" />;
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const { next } = await searchParams;
+  return <AuthForm mode="login" backend={publishingBackend()} next={next} />;
 }

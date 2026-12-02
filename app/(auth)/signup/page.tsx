@@ -1,10 +1,11 @@
 import { AuthForm } from '@/components/auth/auth-form';
+import { publishingBackend } from '@/lib/publishing/config';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
   title: 'Create an account',
   path: '/signup',
-  description: 'Create a free MOSPHER reader account.',
+  description: 'Create a free MOSPHER creator account.',
   noIndex: true,
 });
 
@@ -21,8 +22,10 @@ export default async function SignupPage({
       : plan === 'newsroom'
         ? 'Newsroom · team account · we will follow up'
         : role === 'creator'
-          ? 'Creator application · reviewed weekly'
+          ? 'Creator account · publish with sources and a verification state'
           : undefined;
 
-  return <AuthForm mode="signup" context={context} />;
+  return (
+    <AuthForm mode="signup" context={context} backend={publishingBackend()} next="/studio" />
+  );
 }

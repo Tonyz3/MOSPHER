@@ -1,16 +1,23 @@
--- MOSPHER initial relational model (Supabase/Postgres)
+-- MOSPHER relational model (Supabase/Postgres)
 --
--- Not applied yet. Milestone 1 ships static, typed content in lib/content;
--- this file is the intended home for that data once auth and persistence land.
--- Before production: enable RLS on every table, add policies, and validate
--- all payment signatures server-side. Never trust client-submitted payment status.
+-- This file is the consolidated fresh-install schema. The incremental path is
+-- supabase/migrations/20261202090000_publishing_system.sql, which reconciles an
+-- earlier four-state publication enum if this schema had already been applied.
+--
+-- Reader-facing verification is separate from event state. A story is
+-- verified, unverified, disputed, corrected or retracted; "false" is absent
+-- because a story is corrected or retracted, never silently deleted.
 create extension if not exists pgcrypto;
 
-create type public.publication_status as enum ('draft','pending_review','published','removed');
--- Matches the four reader-facing states on the site. "false" is deliberately
--- absent: a story is corrected, not deleted, so the record stays public.
-create type public.verification_status as enum ('confirmed','developing','unverified','disputed');
-create type public.event_status as enum ('developing','confirmed','resolved','disputed');
+create type public.publication_status as enum ('draft', 'pending_review', 'published', 'removed');
+create type public.publication_verification as enum (
+  'verified', 'unverified', 'disputed', 'corrected', 'retracted'
+);
+create type public.event_status as enum ('developing', 'confirmed', 'resolved', 'disputed');
+
+-- ---------------------------------------------------------------------------
+-- Profiles
+-- ---------------------------------------------------------------------------
 
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -18,9 +25,15 @@ create table public.profiles (
   display_name text not null,
   bio text,
   avatar_url text,
+  role text not null default 'creator' check (role in ('creator', 'editor')),
   reputation_score integer not null default 0,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
+
+-- ---------------------------------------------------------------------------
+-- Events
+-- ---------------------------------------------------------------------------
 
 create table public.events (
   id uuid primary key default gen_random_uuid(),
@@ -32,34 +45,58 @@ create table public.events (
   updated_at timestamptz not null default now()
 );
 
+-- ---------------------------------------------------------------------------
+-- Publications
+-- ---------------------------------------------------------------------------
+
 create table public.publications (
   id uuid primary key default gen_random_uuid(),
-  creator_id uuid not null references public.profiles(id),
+  creator_id uuid not null references public.profiles(id) on delete cascade,
   event_id uuid references public.events(id),
   title text not null,
   slug text unique not null,
+  dek text,
   body text not null,
   category text not null,
   status public.publication_status not null default 'draft',
-  verification public.verification_status not null default 'unverified',
+  verification public.publication_verification not null default 'unverified',
+  event_slug text,
+  developing boolean not null default false,
+  featured boolean not null default false,
+  sponsored boolean not null default false,
+  read_minutes integer not null default 1,
   published_at timestamptz,
+  retracted_at timestamptz,
+  retraction_reason text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+create index publications_creator_idx on public.publications (creator_id);
+create index publications_status_idx on public.publications (status);
+create index publications_published_idx on public.publications (published_at desc);
+create index publications_category_idx on public.publications (category);
+
+-- ---------------------------------------------------------------------------
+-- Sources and assets
+-- ---------------------------------------------------------------------------
+
 create table public.sources (
   id uuid primary key default gen_random_uuid(),
   publication_id uuid not null references public.publications(id) on delete cascade,
-  url text not null,
-  publisher text,
-  source_type text,
+  publisher text not null,
+  title text not null,
+  url text,
+  position integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+create index sources_publication_idx on public.sources (publication_id, position);
 
 create table public.assets (
   id uuid primary key default gen_random_uuid(),
   coingecko_id text unique,
-  symbol text not null,
+  symbol text unique not null,
   name text not null,
   chain text,
   contract_address text,
@@ -78,6 +115,10 @@ create table public.event_assets (
   asset_id uuid references public.assets(id) on delete cascade,
   primary key (event_id, asset_id)
 );
+
+-- ---------------------------------------------------------------------------
+-- Tokens and payments
+-- ---------------------------------------------------------------------------
 
 create table public.tokens (
   id uuid primary key default gen_random_uuid(),
@@ -109,6 +150,10 @@ create table public.payments (
   created_at timestamptz not null default now()
 );
 
+-- ---------------------------------------------------------------------------
+-- Corrections
+-- ---------------------------------------------------------------------------
+
 -- Dated correction history. Rows are appended, never edited: the published
 -- story body may be updated, but the record of what changed stays visible.
 create table public.corrections (
@@ -118,8 +163,200 @@ create table public.corrections (
   summary text not null,
   original_text text,
   corrected_text text,
-  created_by uuid references public.profiles(id)
+  created_by uuid references public.profiles(id),
+  created_at timestamptz not null default now()
 );
 
--- Before production: enable RLS on every table, add policies, and validate
--- all payment signatures server-side. Never trust client-submitted payment status.
+create index corrections_publication_idx on public.corrections (publication_id, changed_at);
+
+-- ---------------------------------------------------------------------------
+-- Seeded asset reference
+-- ---------------------------------------------------------------------------
+
+insert into public.assets (coingecko_id, symbol, name, chain) values
+  ('bitcoin', 'BTC', 'Bitcoin', 'bitcoin'),
+  ('ethereum', 'ETH', 'Ethereum', 'ethereum'),
+  ('solana', 'SOL', 'Solana', 'solana'),
+  ('binancecoin', 'BNB', 'BNB', 'bnb'),
+  ('dogecoin', 'DOGE', 'Dogecoin', 'multi'),
+  ('jupiter-exchange-solana', 'JUP', 'Jupiter', 'solana'),
+  ('pyth-network', 'PYTH', 'Pyth Network', 'solana'),
+  ('chainlink', 'LINK', 'Chainlink', 'multi');
+
+-- ---------------------------------------------------------------------------
+-- Timestamps and profile bootstrap
+-- ---------------------------------------------------------------------------
+
+create function public.touch_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create trigger publications_touch_updated_at
+  before update on public.publications
+  for each row execute function public.touch_updated_at();
+
+create trigger profiles_touch_updated_at
+  before update on public.profiles
+  for each row execute function public.touch_updated_at();
+
+create function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  base_username text;
+  candidate text;
+  suffix integer := 0;
+begin
+  base_username := lower(regexp_replace(split_part(new.email, '@', 1), '[^a-z0-9]+', '', 'g'));
+  if base_username = '' or base_username is null then
+    base_username := 'creator';
+  end if;
+  candidate := left(base_username, 24);
+
+  while exists (select 1 from public.profiles where username = candidate) loop
+    suffix := suffix + 1;
+    candidate := left(base_username, 20) || suffix::text;
+  end loop;
+
+  insert into public.profiles (id, username, display_name, bio, role)
+  values (
+    new.id,
+    candidate,
+    coalesce(
+      nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
+      split_part(new.email, '@', 1)
+    ),
+    '',
+    'creator'
+  )
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------------
+-- Row-level security
+-- ---------------------------------------------------------------------------
+
+alter table public.profiles enable row level security;
+alter table public.publications enable row level security;
+alter table public.sources enable row level security;
+alter table public.assets enable row level security;
+alter table public.publication_assets enable row level security;
+alter table public.corrections enable row level security;
+
+create policy "profiles are readable"
+  on public.profiles for select using (true);
+
+create policy "creators insert their own profile"
+  on public.profiles for insert to authenticated
+  with check (id = auth.uid());
+
+create policy "creators update their own profile"
+  on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+create policy "published publications are readable"
+  on public.publications for select
+  using (status = 'published' or creator_id = auth.uid());
+
+create policy "creators create their own publications"
+  on public.publications for insert to authenticated
+  with check (creator_id = auth.uid());
+
+create policy "creators update their own publications"
+  on public.publications for update to authenticated
+  using (creator_id = auth.uid()) with check (creator_id = auth.uid());
+
+create policy "creators delete their own drafts"
+  on public.publications for delete to authenticated
+  using (creator_id = auth.uid() and status <> 'published');
+
+create policy "sources follow publication visibility"
+  on public.sources for select
+  using (
+    exists (
+      select 1 from public.publications p
+       where p.id = sources.publication_id
+         and (p.status = 'published' or p.creator_id = auth.uid())
+    )
+  );
+
+create policy "creators write sources on their publications"
+  on public.sources for all to authenticated
+  using (
+    exists (
+      select 1 from public.publications p
+       where p.id = sources.publication_id and p.creator_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.publications p
+       where p.id = sources.publication_id and p.creator_id = auth.uid()
+    )
+  );
+
+create policy "assets are readable"
+  on public.assets for select using (true);
+
+create policy "publication assets follow publication visibility"
+  on public.publication_assets for select
+  using (
+    exists (
+      select 1 from public.publications p
+       where p.id = publication_assets.publication_id
+         and (p.status = 'published' or p.creator_id = auth.uid())
+    )
+  );
+
+create policy "creators write assets on their publications"
+  on public.publication_assets for all to authenticated
+  using (
+    exists (
+      select 1 from public.publications p
+       where p.id = publication_assets.publication_id and p.creator_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.publications p
+       where p.id = publication_assets.publication_id and p.creator_id = auth.uid()
+    )
+  );
+
+create policy "corrections follow publication visibility"
+  on public.corrections for select
+  using (
+    exists (
+      select 1 from public.publications p
+       where p.id = corrections.publication_id
+         and (p.status = 'published' or p.creator_id = auth.uid())
+    )
+  );
+
+create policy "creators append corrections"
+  on public.corrections for insert to authenticated
+  with check (
+    exists (
+      select 1 from public.publications p
+       where p.id = corrections.publication_id and p.creator_id = auth.uid()
+    )
+  );
+
+-- Before production: validate all payment signatures server-side. Never trust
+-- client-submitted payment status.

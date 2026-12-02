@@ -5,7 +5,7 @@ import { NewsletterForm } from '@/components/site/newsletter-form';
 import { PageHeader } from '@/components/site/page-header';
 import { Button } from '@/components/ui/button';
 import { events } from '@/lib/content/events';
-import { stories } from '@/lib/content/stories';
+import { getPublishedStories } from '@/lib/publishing/public';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -15,7 +15,10 @@ export const metadata = buildMetadata({
   path: '/news',
 });
 
-export default function NewsPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function NewsPage() {
+  const stories = await getPublishedStories();
   const totalSources = stories.reduce((sum, story) => sum + story.sources.length, 0);
 
   return (
@@ -50,7 +53,7 @@ export default function NewsPage() {
       />
 
       <div className="shell grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-12 lg:py-14">
-        <NewsExplorer />
+        <NewsExplorer stories={stories} />
 
         <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
           <div className="border border-line bg-panel/30 p-4">

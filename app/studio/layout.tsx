@@ -1,4 +1,7 @@
+import { redirect } from 'next/navigation';
 import { StudioShell } from '@/components/studio/studio-shell';
+import { getCurrentProfile } from '@/lib/publishing/auth';
+import { publishingBackend } from '@/lib/publishing/config';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -8,6 +11,15 @@ export const metadata = buildMetadata({
   noIndex: true,
 });
 
-export default function StudioLayout({ children }: { children: React.ReactNode }) {
-  return <StudioShell>{children}</StudioShell>;
+export const dynamic = 'force-dynamic';
+
+export default async function StudioLayout({ children }: { children: React.ReactNode }) {
+  const profile = await getCurrentProfile();
+  if (!profile) redirect('/login?next=/studio');
+
+  return (
+    <StudioShell profile={profile} backend={publishingBackend()}>
+      {children}
+    </StudioShell>
+  );
 }

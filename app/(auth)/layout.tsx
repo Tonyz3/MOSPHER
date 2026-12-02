@@ -29,7 +29,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             {[
               { value: '08', label: 'Stories' },
               { value: '05', label: 'Events' },
-              { value: '04', label: 'States' },
+              { value: '05', label: 'States' },
             ].map((stat) => (
               <div key={stat.label}>
                 <p className="tnum font-display text-2xl leading-none text-paper">{stat.value}</p>

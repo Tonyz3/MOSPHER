@@ -6,11 +6,12 @@ import { StoryRow } from '@/components/site/story-card';
 import { Button } from '@/components/ui/button';
 import { NewsletterForm } from '@/components/site/newsletter-form';
 import { events } from '@/lib/content/events';
-import { stories } from '@/lib/content/stories';
+import { getPublishedStories } from '@/lib/publishing/public';
 import { topicBySlug, topics } from '@/lib/content/topics';
 import { buildMetadata } from '@/lib/seo';
 
-export const dynamicParams = false;
+export const dynamic = 'force-dynamic';
+export const dynamicParams = true;
 
 export function generateStaticParams() {
   return topics.map((topic) => ({ slug: topic.slug }));
@@ -33,7 +34,8 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
   const topic = topicBySlug(slug);
   if (!topic) notFound();
 
-  const deskStories = stories.filter((story) => story.category === topic.category);
+  const allStories = await getPublishedStories();
+  const deskStories = allStories.filter((story) => story.category === topic.category);
   const relatedEvents = events.filter((event) =>
     deskStories.some((story) => story.eventSlug === event.slug),
   );

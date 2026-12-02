@@ -3,12 +3,12 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { StoryRow } from '@/components/site/story-card';
-import { stories, storyCategories } from '@/lib/content/stories';
-import type { StoryCategory } from '@/lib/types';
+import { storyCategories } from '@/lib/content/stories';
+import type { Story, StoryCategory } from '@/lib/types';
 
 type Filter = (typeof storyCategories)[number];
 
-export function NewsExplorer() {
+export function NewsExplorer({ stories }: { stories: Story[] }) {
   const [category, setCategory] = useState<Filter>('All');
   const [query, setQuery] = useState('');
 
@@ -23,7 +23,7 @@ export function NewsExplorer() {
           .includes(term);
       return matchesCategory && matchesQuery;
     });
-  }, [category, query]);
+  }, [category, query, stories]);
 
   return (
     <div>

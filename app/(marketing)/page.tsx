@@ -13,15 +13,17 @@ import { Reveal } from '@/components/ui/reveal';
 import { SectionHeading } from '@/components/ui/section-heading';
 import { creators, mostReadStories } from '@/lib/content/creators';
 import { events } from '@/lib/content/events';
-import { featuredStory, stories } from '@/lib/content/stories';
+import { featuredStory } from '@/lib/content/stories';
 import { site } from '@/lib/content/site';
 import { formatDate, formatRelative } from '@/lib/format';
 import { getMarketSnapshot } from '@/lib/markets';
+import { getPublishedStories } from '@/lib/publishing/public';
 import { buildMetadata } from '@/lib/seo';
 import { getSentiment } from '@/lib/sentiment';
 import { getTokenSnapshot } from '@/lib/dexscreener';
 
 export const metadata = buildMetadata({ path: '/' });
+export const dynamic = 'force-dynamic';
 
 const eventStatusTone = {
   developing: 'text-signal border-signal/40',
@@ -31,16 +33,20 @@ const eventStatusTone = {
 } as const;
 
 export default async function HomePage() {
-  const [snapshot, sentiment, tokens] = await Promise.all([
+  const [snapshot, sentiment, tokens, allStories] = await Promise.all([
     getMarketSnapshot(),
     getSentiment(),
     getTokenSnapshot(),
+    getPublishedStories(),
   ]);
   const { assets, mode, updatedAt, global, notice } = snapshot;
 
-  const lead = featuredStory;
-  const latest = stories.filter((story) => story.slug !== lead.slug).slice(0, 5);
-  const secondary = stories.filter((story) => story.slug !== lead.slug).slice(0, 3);
+  const lead =
+    allStories.find((story) => story.featured && story.verification !== 'retracted') ??
+    allStories[0] ??
+    featuredStory;
+  const latest = allStories.filter((story) => story.slug !== lead.slug).slice(0, 5);
+  const secondary = allStories.filter((story) => story.slug !== lead.slug).slice(0, 3);
   const leadEvent = events.find((event) => event.slug === lead.eventSlug) ?? events[0];
   const advancing = assets.filter((asset) => asset.change24h > 0).length;
 
@@ -269,7 +275,7 @@ export default async function HomePage() {
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-            {stories.length} reports · {advancing} of {assets.length} tracked assets advancing
+            {allStories.length} reports · {advancing} of {assets.length} tracked assets advancing
           </p>
           <Link
             href="/news"

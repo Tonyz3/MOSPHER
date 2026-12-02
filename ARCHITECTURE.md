@@ -69,7 +69,10 @@ lib/
   verification.ts  Story and event label metadata
   search-index.ts  Static command-palette index
   seo.ts       Metadata factory
-supabase/schema.sql   Target relational model (not connected)
+  publishing/  types, validation, Supabase adapter, local store, auth, public story mapping
+supabase/
+  schema.sql        Consolidated fresh-install schema
+  migrations/       Publishing system migration with RLS
 scripts/       fetch-fonts.mjs, check-brand.mjs
 public/fonts/  Newsreader + Instrument Sans + JetBrains Mono (~340 kB total)
 ```
@@ -108,6 +111,37 @@ Two other data paths are deliberately narrow:
   token and labels the fixture path “Fixture · not live”. It is not an
   algorithmic trending feed and carries no token promotion.
 
+## Publishing data flow
+
+```
+browser form ──► /api/auth/* ─────────────► lib/publishing/auth.ts
+                                              │ Supabase configured
+                                              ▼
+                                        Supabase Auth + cookies
+                                              │ otherwise
+                                              ▼
+                                        local-store.ts (.data/)
+
+studio editor ─► /api/studio/articles/* ──► lib/publishing/articles.ts
+                                              │
+                    ┌─────────────────────────┴─────────────────────────┐
+                    ▼                                                   ▼
+          lib/publishing/supabase.ts                         lib/publishing/local-store.ts
+          publications + sources + assets + corrections      JSON document with scrypt hashes
+                    │                                                   │
+                    └─────────────────► lib/publishing/public.ts ◄──────┘
+                                        articleToStory() → Story
+                                              │
+              /news, /news/[slug], homepage, topic desks, RSS, sitemap
+```
+
+The API resolves the session on the server; the client never supplies an author
+id. Supabase RLS is the final authority for reads and writes. Published rows are
+public; drafts and writes are limited to `auth.uid()`. The local fallback mirrors
+the same ownership checks at the repository boundary and is labelled **Local
+dev** everywhere it matters. Corrections are append-only; retraction stores a
+public reason without removing the URL.
+
 ## Design system
 
 Tokens live in `@theme`:
@@ -139,28 +173,37 @@ Fonts are self-hosted because:
 
 - No image requests: all artwork is inline SVG or CSS gradients.
 - No client-side chart or animation libraries.
-- Static generation for all public pages; only genuine interactions hydrate.
+- Static generation for the fixture archive and market pages; publishing,
+  studio, homepage, wire, RSS and sitemap render on demand so new stories appear
+  immediately.
 - Fonts preloaded? Not currently — `font-display: swap` with subset files keeps first paint cheap; `next/font` local loading is a candidate follow-up.
 - Market table and sparklines are server-rendered; only the sort state is client-side.
 
 ## Security
 
 - `COINGECKO_API_KEY` is read only in server modules and is never referenced from a client component.
-- All external links/emails are static strings; there is no user-generated HTML. Story blocks are rendered structurally, not with `dangerouslySetInnerHTML` (the only such use is trusted JSON-LD built from static content).
-- Forms perform client-side validation only; no data is transmitted or persisted server-side in this milestone.
-- Supabase service-role key is documented as server-only and unused.
+- All external links/emails are static strings. Story bodies are stored as plain
+  text and parsed into typed blocks; they are never rendered as raw HTML. The
+  only `dangerouslySetInnerHTML` use is trusted JSON-LD.
+- Auth and publishing requests are validated on the server. Passwords are
+  handled by Supabase Auth when configured; the local fallback stores scrypt
+  hashes with per-user salts and SHA-256 session-token hashes.
+- Supabase RLS is enabled on profiles, publications, sources, assets,
+  publication-assets and corrections. Service-role credentials are not used by
+  the creator workflow.
+- The local file store is development-only and should not be deployed.
 - Security headers (CSP, HSTS) are not configured yet — recommend adding them at the host/proxy layer before launch.
 
 ## Integration plan (next milestone)
 
-1. **Supabase**
-   - Enable RLS on every table in `supabase/schema.sql`; add policies for public read of published rows, creator write of own drafts.
-   - Server actions for publication CRUD, source attachments and verification transitions.
-   - Replace `lib/content` imports with typed queries; keep the same domain types.
+1. **Supabase verification**
+   - Apply `supabase/migrations/20261202090000_publishing_system.sql` to a
+     staging project; confirm the profile trigger, RLS, auth confirmation and
+     all publishing transitions.
+   - Add automated API/UI tests around the verified workflow.
 
-2. **Auth**
-   - Supabase Auth (email magic link + OAuth), middleware-protected `/studio`.
-   - Map `auth.users` to `profiles`; role claims for editor/reviewer.
+2. **Editorial operations**
+   - Reviewer role, moderation queue and scheduled publishing.
 
 3. **Billing**
    - Stripe Checkout + webhook → `subscriptions` table; entitlement helper used by server components.

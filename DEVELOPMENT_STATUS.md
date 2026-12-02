@@ -1,8 +1,8 @@
 # Development status
 
 **Last updated:** 02 December 2026
-**Milestone:** 2 — light editorial system and full homepage
-**Verified state:** `npm run brand:check` ✅ · `npx tsc --noEmit` ✅ · `next build` ✅ (51 pages) · route smoke 46/46 · Lighthouse 100/100/100
+**Milestone:** 2 — light editorial system, full homepage and publishing system
+**Verified state:** `npm run brand:check` ✅ · `npx tsc --noEmit` ✅ · `next build` ✅ (51 pages) · publishing workflow 43/43 · route smoke 46/46 · Lighthouse 100/100/100
 
 This file is the handover record. It says what is actually built, what is
 deliberately simulated, and where the next session should start. If it
@@ -50,8 +50,11 @@ markets.”**
 | Standards | `/standards` — five-state verification ladder, independence, corrections log, AI, privacy |
 | Contact | `/contact` — validated form that hands off to the email client |
 | Legal | `/legal/terms`, `/legal/privacy` — structured placeholders with a visible preview notice |
-| Auth shell | `/login`, `/signup` — validated, preview state, no fake OAuth |
-| Studio | `/studio` dashboard, `/studio/new` editor (checklist, preview, local autosave, draft seeding); payout figures explicitly illustrative |
+| Auth shell | `/login`, `/signup` — real signup/login/logout through `/api/auth/*`; Supabase Auth when configured, labelled local fallback otherwise; email-confirmation path handled |
+| Studio | `/studio` dashboard, `/studio/new` editor, `/studio/profile`; authenticated per creator; persisted drafts, source editor, asset linking, preview, publish gate, correction log and retraction; payout figures remain explicitly illustrative |
+| Publishing data | `lib/publishing/*`: typed repository, validation, Supabase adapter and a labelled file store (`MOSPHER_DATA_DIR`, default `.data/publishing.json`) for environments without Supabase; scrypt password hashes and hashed session tokens locally |
+| Public rendering | `/news`, `/news/[slug]`, homepage lead/latest, topic desks, `/rss.xml` and `sitemap.xml` read published stories from the repository and merge them with the fixture archive; new publications appear immediately |
+| Database | `supabase/schema.sql` and `supabase/migrations/20261202090000_publishing_system.sql`: five-state publication verification, profiles trigger, publications, structured sources, assets, corrections, retractions, indexes, updated-at triggers and full RLS |
 | Search | ⌘K / `/` command palette over stories, events, assets, pages |
 | Discovery | `sitemap.ts` (including topic routes), `robots.ts`, `/rss.xml`, per-page metadata, `app/not-found.tsx` |
 | Guards | `scripts/check-brand.mjs` (legacy identity), `scripts/fetch-fonts.mjs` (font provenance) |
@@ -61,10 +64,9 @@ markets.”**
 These are UI-complete but have no backend. Each surface says so in its own
 words rather than faking success.
 
-- **Authentication** — forms validate, then show a preview state. No account is
-  created, no password leaves the browser.
-- **Publishing** — the editor autosaves to `localStorage`. "Publish" runs the
-  checklist and states that nothing was published.
+- **Supabase environment** — no project or env vars are configured here, so the
+  Supabase adapter and migration have not been exercised against a live
+  database. The local file store is the verified path in this workspace.
 - **Newsletter** — stores addresses in `localStorage` and says so.
 - **Contact** — composes a `mailto:`; nothing is stored server-side.
 - **Payments / payouts** — billing is not live and payouts are in build.
@@ -152,11 +154,50 @@ Defects found and fixed during this pass:
   links stayed focusable; it is now also `inert` when collapsed, which removed
   the last Lighthouse accessibility failure.
 
+Publishing system (same day):
+
+- **Real accounts.** `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`
+  and `/api/auth/session` create, read and clear sessions. When Supabase env
+  vars are present the same routes use Supabase Auth; otherwise they use a
+  labelled local store. Passwords are scrypt-hashed with per-user salts; session
+  tokens are stored as SHA-256 hashes in an httpOnly cookie.
+- **Published state is real.** `publications` are created as drafts, updated by
+  their owner, gated on two structured sources plus one linked asset, and only
+  then flipped to published. Public pages query the repository, not fixtures.
+- **Five-state record.** Corrections append a dated row and set `corrected`;
+  retraction writes a public reason and sets `retracted`. Neither action deletes
+  the URL or the original record.
+- **RLS and migration.** Profiles, publications, sources, assets,
+  publication-assets and corrections have row-level security. Published rows
+  are public; drafts and writes stay with the signed-in creator. The auth-users
+  trigger creates a profile automatically.
+- **Verified end to end** on a production build with a temporary
+  `MOSPHER_DATA_DIR` and cookie-aware HTTP (43 checks):
+  - 32/32 core workflow: anonymous redirect, signup, validation, draft create,
+    edit, publish, public render with linked sources, `/news`, homepage and RSS,
+    correction, retraction, anonymous denial, cross-user denial, profile update
+    and logout.
+  - 11/11 gate checks: duplicate email, wrong password, missing-source publish,
+    missing-asset publish, correction/retraction before publication, invalid
+    source URL and the old `confirmed` verification value.
+  - Local store inspection: 128-hex scrypt hashes, 32-hex salts, no plaintext
+    password, hashed session tokens, and data survived a server restart.
+  - Studio Lighthouse after the pass: accessibility 100, best practices 100,
+    SEO 100. The first audit found a missing `<main>` landmark; the studio shell
+    now exposes one.
+- **Supabase path is written but not executed.** There is no Supabase project or
+  env file in this workspace. The migration must be applied to a staging
+  project and the adapter exercised before calling that path verified.
+
 Build output summary:
 
 - 51 generated pages.
-- SSG groups: `/news/[slug]` × 13, `/markets/[symbol]` × 8, `/topic/[slug]` × 7.
-- Dynamic routes: `/api/markets`, `/signup`, `/studio/new`.
+- Prelisted SSG paths: `/news/[slug]` × 13, `/markets/[symbol]` × 8,
+  `/topic/[slug]` × 7. Story and topic pages accept new slugs on demand and
+  render without caching.
+- Dynamic routes: `/`, `/news`, `/news/[slug]`, `/topic/[slug]`, `/rss.xml`,
+  `/sitemap.xml`, `/login`, `/signup`, `/studio*`, `/api/auth/*`,
+  `/api/studio/*`, `/api/markets`.
 - First load JS shared: 103 kB; homepage 108 kB.
 
 ## 4. Known issues and environment notes
@@ -167,42 +208,55 @@ Build output summary:
    reinstall dependencies on a normal machine to restore the native binary.
 2. **`package-lock.json` has not been exercised by a clean `npm ci`** on a
    normal connection. Do that once before relying on it in CI.
-3. **No automated tests.** Verification is typecheck + build + manual route
-   review. Add Playwright or Vitest when behaviour (not markup) lands.
-4. **Legal copy is a placeholder** and has not been reviewed by counsel.
-5. **No OG images or security headers** yet.
-6. **Optional `COINGECKO_API_KEY` path is unverified** in this environment; the
+3. **Supabase is not configured in this environment.** The migration and client
+   adapter are written but have not run against a live project. Apply
+   `supabase/migrations/20261202090000_publishing_system.sql`, set
+   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and repeat the
+   publishing workflow before trusting that path.
+4. **The local file store is a development fallback, not production storage.**
+   It writes one JSON document under `MOSPHER_DATA_DIR` (default `.data/`) with
+   a process-local write queue. It will not survive multi-instance deployment
+   and its httpOnly session cookie is intentionally non-Secure because the
+   fallback is served over local HTTP.
+5. **No committed automated tests.** Publishing was verified with ad-hoc HTTP
+   scripts in a temporary directory; they are not in the repo. Add Playwright or
+   Vitest before relying on behaviour changes.
+6. **Legal copy is a placeholder** and has not been reviewed by counsel.
+7. **No OG images or security headers** yet.
+8. **Optional `COINGECKO_API_KEY` path is unverified** in this environment; the
    keyless public path is verified. Cache TTL switches to 30 s with a key and
    60 s without.
-7. **Viewport coverage is incomplete.** The in-app browser runs between roughly
+9. **Viewport coverage is incomplete.** The in-app browser runs between roughly
    800 and 1000 px CSS width, so the stacked hero below 1024 px was checked,
    but true ≥1280 px and 320–375 px layouts were not screenshotted this pass.
    Earlier passes covered 375 / 768 / 1000 px.
-8. **Event state is a separate vocabulary** from story verification
-   (developing / confirmed / resolved / disputed). The events page explains
-   this; do not collapse the two models.
+10. **Event state is a separate vocabulary** from story verification
+    (developing / confirmed / resolved / disputed). The events page explains
+    this; do not collapse the two models.
 
 ## 5. Where the next session should start
 
 In priority order:
 
 1. **Visual QA at true desktop and phone widths.** Confirm the 10-desk nav,
-   lead grid, dark market panel and token table at ≥1280 px and 320–375 px.
-2. **Supabase foundation.** Apply `supabase/schema.sql` (rebranded, with a
-   `corrections` table and verification states aligned to the UI), enable RLS
-   on every table, and add public-read / owner-write policies before exposing
-   anything.
-3. **Auth.** Supabase Auth with magic link + OAuth, middleware protecting
-   `/studio`, `profiles` mapping, editor role claims.
-4. **Publishing.** Server actions for publication CRUD, source attachments and
-   verification transitions. Replace `lib/content` imports with typed queries —
-   keep the existing domain types so components do not change.
-5. **Payouts.** Verify Solana wallet ownership by signed message, compute splits
+   lead grid, dark market panel, studio dashboard and story editor at ≥1280 px
+   and 320–375 px.
+2. **Exercise Supabase.** Create a staging project, apply
+   `supabase/migrations/20261202090000_publishing_system.sql`, set the public env
+   vars, and verify: profile trigger, signup confirmation, draft RLS isolation,
+   publish, public read, correction insert, retraction, and anonymous/cross-user
+   denial. The local path already passes 43 checks; this closes the one
+   unverified backend.
+3. **Commit automated tests.** Move the temporary HTTP workflow into a small
+   Playwright/Vitest suite so auth, publish gates, corrections, retractions and
+   RLS regressions are caught automatically.
+4. **Payouts.** Verify Solana wallet ownership by signed message, compute splits
    server-side, record transaction signatures, publish receipts. Until then,
    keep every payout surface labelled illustrative.
-6. **Billing.** Stripe Checkout + signed webhook → `subscriptions`; entitlement
+5. **Billing.** Stripe Checkout + signed webhook → `subscriptions`; entitlement
    helper consumed by server components. Never trust the success redirect.
-7. **Polish.** OG images, security headers, lockfile, tests.
+6. **Polish.** OG images, security headers, lockfile, production cookie domain
+   and a real email-confirmation redirect for Supabase.
 
 ## 6. Conventions to keep
 

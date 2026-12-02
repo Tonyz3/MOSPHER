@@ -9,15 +9,22 @@ import { VerificationBadge } from '@/components/ui/verification-badge';
 import { StoryMini } from '@/components/site/story-card';
 import { StoryVisual } from '@/components/site/story-visual';
 import { eventBySlug } from '@/lib/content/events';
-import { relatedStories, stories, storyBySlug } from '@/lib/content/stories';
+import { stories } from '@/lib/content/stories';
 import { site } from '@/lib/content/site';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 import { getMarketSnapshot } from '@/lib/markets';
+import { getRelatedStories, getStoryBySlug } from '@/lib/publishing/public';
 import { buildMetadata } from '@/lib/seo';
 import { verificationMeta } from '@/lib/verification';
 import type { StoryBlock } from '@/lib/types';
 
-export const dynamicParams = false;
+/**
+ * Published stories can arrive from Postgres (or the local development store)
+ * at any time, so the route renders on demand. The fixture archive remains as
+ * the seed content and still gets a build-time path for every known slug.
+ */
+export const dynamic = 'force-dynamic';
+export const dynamicParams = true;
 
 export function generateStaticParams() {
   return stories.map((story) => ({ slug: story.slug }));
@@ -25,7 +32,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const story = storyBySlug(slug);
+  const story = await getStoryBySlug(slug);
   if (!story) return buildMetadata({ title: 'Story not found', path: `/news/${slug}`, noIndex: true });
 
   return buildMetadata({
@@ -75,11 +82,11 @@ function Block({ block }: { block: StoryBlock }) {
 
 export default async function StoryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const story = storyBySlug(slug);
+  const story = await getStoryBySlug(slug);
   if (!story) notFound();
 
   const snapshot = await getMarketSnapshot();
-  const related = relatedStories(story);
+  const related = await getRelatedStories(story);
   const event = eventBySlug(story.eventSlug ?? '');
   const assets = snapshot.assets.filter((asset) => story.assets.includes(asset.symbol));
   const verification = verificationMeta[story.verification];
@@ -212,8 +219,8 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
                   </span>
                 </div>
                 <ol className="mt-3 divide-y divide-signal/20 border-t border-signal/20">
-                  {story.corrections.map((correction) => (
-                    <li key={correction.date} className="py-3">
+                  {story.corrections.map((correction, index) => (
+                    <li key={`${correction.date}-${index}`} className="py-3">
                       <time
                         dateTime={correction.date}
                         className="font-mono text-[9px] uppercase tracking-[0.12em] text-signal"
@@ -244,10 +251,21 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
               </div>
               <ol className="mt-4 divide-y divide-line border-y border-line">
                 {story.sources.map((source, index) => (
-                  <li key={source.title} className="flex gap-3 py-3">
+                  <li key={`${source.title}-${index}`} className="flex gap-3 py-3">
                     <span className="font-mono text-[9px] text-faint">{String(index + 1).padStart(2, '0')}</span>
                     <div>
-                      <p className="text-[12px] text-paper-dim">{source.title}</p>
+                      {source.url ? (
+                        <a
+                          href={source.url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="text-[12px] text-paper-dim underline decoration-line-strong underline-offset-2 transition-colors hover:text-signal"
+                        >
+                          {source.title}
+                        </a>
+                      ) : (
+                        <p className="text-[12px] text-paper-dim">{source.title}</p>
+                      )}
                       <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
                         {source.publisher}
                       </p>

@@ -1,11 +1,14 @@
 import type { MetadataRoute } from 'next';
-import { stories } from '@/lib/content/stories';
 import { ASSET_META } from '@/lib/content/assets';
 import { site } from '@/lib/content/site';
 import { topics } from '@/lib/content/topics';
+import { getPublishedStories } from '@/lib/publishing/public';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
+  const stories = await getPublishedStories();
   const staticRoutes = [
     { path: '/', priority: 1 },
     { path: '/news', priority: 0.9 },
@@ -29,7 +32,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })),
     ...stories.map((story) => ({
       url: `${site.url}/news/${story.slug}`,
-      lastModified: new Date(story.publishedAt),
+      lastModified: new Date(story.updatedAt ?? story.publishedAt),
       changeFrequency: 'weekly' as const,
       priority: 0.8,
     })),

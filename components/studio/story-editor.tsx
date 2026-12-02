@@ -1,96 +1,329 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Eye, Plus, Save, Send, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState } from 'react';
+import { Check, Eye, Plus, Save, Send, ShieldCheck, X } from 'lucide-react';
 import { ASSET_META } from '@/lib/content/assets';
 import { storyCategories } from '@/lib/content/stories';
-import type { Verification } from '@/lib/types';
+import { formatDateTime } from '@/lib/format';
+import type {
+  Article,
+  ArticleCorrection,
+  ArticleInput,
+  ArticleRetraction,
+  ArticleSource,
+  ArticleStatus,
+  BackendMode,
+} from '@/lib/publishing/types';
+import { parseArticleBody } from '@/lib/publishing/validation';
+import type { StoryCategory, Verification } from '@/lib/types';
 
-type Seed = {
-  title: string;
-  dek: string;
-  category: string;
-  verification: Verification;
-  body: string;
-  sources: string[];
-  assets: string[];
+type SourceDraft = { publisher: string; title: string; url: string };
+
+const categories = storyCategories.filter((category) => category !== 'All');
+
+const apiRequest = async (url: string, init: RequestInit) => {
+  const response = await fetch(url, init);
+  const payload = (await response.json().catch(() => ({}))) as {
+    article?: Article;
+    error?: string;
+    fields?: Record<string, string>;
+  };
+  return { ok: response.ok, payload };
 };
 
-const STORAGE_KEY = 'mospher:studio:draft';
-const categories = storyCategories.filter((category) => category !== 'All');
-const verifications: { value: Verification; label: string }[] = [
-  { value: 'verified', label: 'Verified' },
-  { value: 'unverified', label: 'Unverified' },
-  { value: 'disputed', label: 'Disputed' },
-  { value: 'corrected', label: 'Corrected' },
-  { value: 'retracted', label: 'Retracted' },
-];
+const toSourceDraft = (source: ArticleSource): SourceDraft => ({
+  publisher: source.publisher,
+  title: source.title,
+  url: source.url ?? '',
+});
 
-export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: string }) {
-  const [title, setTitle] = useState(seed?.title ?? '');
-  const [dek, setDek] = useState(seed?.dek ?? '');
-  const [category, setCategory] = useState(seed?.category ?? 'Markets');
-  const [verification, setVerification] = useState<Verification>(seed?.verification ?? 'unverified');
-  const [body, setBody] = useState(seed?.body ?? '');
-  const [sources, setSources] = useState<string[]>(seed?.sources?.length ? seed.sources : ['']);
-  const [assets, setAssets] = useState<string[]>(seed?.assets ?? []);
+const isFilledSource = (source: SourceDraft) =>
+  Boolean(source.publisher.trim() || source.title.trim() || source.url.trim());
+
+export function StoryEditor({
+  article,
+  backend,
+}: {
+  article?: Article;
+  backend: BackendMode;
+}) {
+  const router = useRouter();
+  const [articleId, setArticleId] = useState(article?.id);
+  const [slug, setSlug] = useState(article?.slug ?? '');
+  const [status, setStatus] = useState<ArticleStatus>(article?.status ?? 'draft');
+  const [publishedAt, setPublishedAt] = useState(article?.publishedAt);
+  const [title, setTitle] = useState(article?.title ?? '');
+  const [dek, setDek] = useState(article?.dek ?? '');
+  const [category, setCategory] = useState<StoryCategory>(article?.category ?? 'Markets');
+  const [verification, setVerification] = useState<Verification>(
+    article?.verification ?? 'unverified',
+  );
+  const [body, setBody] = useState(article?.body ?? '');
+  const [eventSlug, setEventSlug] = useState(article?.eventSlug ?? '');
+  const [developing, setDeveloping] = useState(article?.developing ?? false);
+  const [featured, setFeatured] = useState(article?.featured ?? false);
+  const [sponsored, setSponsored] = useState(article?.sponsored ?? false);
+  const [sources, setSources] = useState<SourceDraft[]>(
+    article?.sources.length
+      ? article.sources.map(toSourceDraft)
+      : [{ publisher: '', title: '', url: '' }],
+  );
+  const [assets, setAssets] = useState<string[]>(article?.assets ?? []);
+  const [corrections, setCorrections] = useState<ArticleCorrection[]>(
+    article?.corrections ?? [],
+  );
+  const [retraction, setRetraction] = useState<ArticleRetraction | undefined>(
+    article?.retraction,
+  );
+
   const [preview, setPreview] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'publish' | 'correction' | 'retract' | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [published, setPublished] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const [correctionSummary, setCorrectionSummary] = useState('');
+  const [correctionOriginal, setCorrectionOriginal] = useState('');
+  const [correctionCorrected, setCorrectionCorrected] = useState('');
+  const [retractionReason, setRetractionReason] = useState('');
 
   const checklist = useMemo(
     () => [
       { label: 'Headline is at least 15 characters', done: title.trim().length >= 15 },
       { label: 'Standfirst is at least 40 characters', done: dek.trim().length >= 40 },
       { label: 'Body is at least 300 characters', done: body.trim().length >= 300 },
-      { label: 'Two sources attached', done: sources.filter((source) => source.trim()).length >= 2 },
+      {
+        label: 'Two sources with a publisher and document',
+        done:
+          sources.filter(
+            (source) => source.publisher.trim() && source.title.trim(),
+          ).length >= 2,
+      },
       { label: 'At least one asset linked', done: assets.length > 0 },
     ],
     [title, dek, body, sources, assets],
   );
   const ready = checklist.every((item) => item.done);
   const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+  const isPublished = status === 'published';
 
-  // Debounced local autosave. This preview build has no publishing backend.
-  useEffect(() => {
-    if (!title && !body) return;
-    const timer = window.setTimeout(() => {
-      try {
-        window.localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({ title, dek, category, verification, body, sources, assets, seed: draftSlug ?? null }),
-        );
-        setSavedAt(
-          new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-        );
-      } catch {
-        /* storage unavailable — editing still works in memory */
+  const verificationOptions: { value: Verification; label: string }[] = [
+    { value: 'verified', label: 'Verified' },
+    { value: 'unverified', label: 'Unverified' },
+    { value: 'disputed', label: 'Disputed' },
+    ...(verification === 'corrected'
+      ? [{ value: 'corrected' as const, label: 'Corrected' }]
+      : []),
+    ...(verification === 'retracted'
+      ? [{ value: 'retracted' as const, label: 'Retracted' }]
+      : []),
+  ];
+
+  const toPayload = (): ArticleInput => ({
+    title,
+    dek,
+    body,
+    category,
+    verification,
+    sources: sources.filter(isFilledSource).map((source) => ({
+      publisher: source.publisher,
+      title: source.title,
+      ...(source.url.trim() ? { url: source.url.trim() } : {}),
+    })),
+    assets,
+    ...(eventSlug.trim() ? { eventSlug: eventSlug.trim() } : {}),
+    developing,
+    featured,
+    sponsored,
+  });
+
+  const persist = async (): Promise<Article | null> => {
+    setError(null);
+    setFieldErrors({});
+    const { ok, payload } = await apiRequest(
+      articleId ? `/api/studio/articles/${articleId}` : '/api/studio/articles',
+      {
+        method: articleId ? 'PATCH' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(toPayload()),
+      },
+    );
+    if (!ok || !payload.article) {
+      setError(payload.error ?? 'Could not save the draft.');
+      setFieldErrors(payload.fields ?? {});
+      return null;
+    }
+
+    const saved = payload.article;
+    setArticleId(saved.id);
+    setSlug(saved.slug);
+    setStatus(saved.status);
+    setPublishedAt(saved.publishedAt);
+    setVerification(saved.verification);
+    setCorrections(saved.corrections);
+    if (saved.retraction) setRetraction(saved.retraction);
+    setSavedAt(
+      new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+    );
+    if (!articleId) {
+      router.replace(`/studio/new?draft=${saved.id}`, { scroll: false });
+    }
+    return saved;
+  };
+
+  const save = async () => {
+    setBusy('save');
+    setNotice(null);
+    try {
+      const saved = await persist();
+      if (saved) setNotice('Draft saved. Only you can see it.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const publish = async () => {
+    setBusy('publish');
+    setNotice(null);
+    try {
+      const saved = await persist();
+      if (!saved) return;
+      const { ok, payload } = await apiRequest(
+        `/api/studio/articles/${saved.id}/publish`,
+        { method: 'POST' },
+      );
+      if (!ok || !payload.article) {
+        setError(payload.error ?? 'Could not publish the story.');
+        setFieldErrors(payload.fields ?? {});
+        return;
       }
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [title, dek, category, verification, body, sources, assets, draftSlug]);
+      setStatus(payload.article.status);
+      setPublishedAt(payload.article.publishedAt);
+      setSlug(payload.article.slug);
+      setNotice('Published. The story is live on the wire.');
+      router.refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  const publish = () => {
-    setPublished(true);
+  const recordCorrection = async () => {
+    if (!articleId) {
+      setError('Save the draft before recording a correction.');
+      return;
+    }
+    setBusy('correction');
+    setError(null);
+    try {
+      const { ok, payload } = await apiRequest(
+        `/api/studio/articles/${articleId}/corrections`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            summary: correctionSummary,
+            ...(correctionOriginal.trim() ? { originalText: correctionOriginal } : {}),
+            ...(correctionCorrected.trim() ? { correctedText: correctionCorrected } : {}),
+          }),
+        },
+      );
+      if (!ok || !payload.article) {
+        setError(payload.error ?? 'Could not record the correction.');
+        return;
+      }
+      setCorrections(payload.article.corrections);
+      setVerification(payload.article.verification);
+      setCorrectionSummary('');
+      setCorrectionOriginal('');
+      setCorrectionCorrected('');
+      setNotice('Correction recorded. The story is now marked corrected.');
+      router.refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const retract = async () => {
+    if (!articleId) {
+      setError('Save the draft before retracting it.');
+      return;
+    }
+    if (!window.confirm('Retract this story? The public record stays online with the reason.')) {
+      return;
+    }
+    setBusy('retract');
+    setError(null);
+    try {
+      const { ok, payload } = await apiRequest(
+        `/api/studio/articles/${articleId}/retract`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ reason: retractionReason }),
+        },
+      );
+      if (!ok || !payload.article) {
+        setError(payload.error ?? 'Could not retract the story.');
+        return;
+      }
+      setVerification(payload.article.verification);
+      setRetraction(payload.article.retraction);
+      setRetractionReason('');
+      setNotice('Retracted. The reason is now published with the record.');
+      router.refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const setField = <T,>(setter: (value: T) => void, value: T) => {
+    setter(value);
+    setNotice(null);
+    setError(null);
   };
 
   const renderPreview = () =>
-    body
-      .split(/\n{2,}/)
-      .map((block) => block.trim())
-      .filter(Boolean)
-      .map((block, index) =>
-        block.startsWith('## ') ? (
+    parseArticleBody(body).map((block, index) => {
+      if (block.type === 'h2') {
+        return (
           <h2 key={index} className="mt-6 font-display text-2xl text-paper">
-            {block.replace(/^##\s*/, '')}
+            {block.text}
           </h2>
-        ) : (
-          <p key={index} className="mt-3 text-[14px] leading-relaxed text-paper-dim">
-            {block}
-          </p>
-        ),
+        );
+      }
+      if (block.type === 'quote') {
+        return (
+          <blockquote
+            key={index}
+            className="mt-4 border-l-2 border-signal/60 pl-4 font-display text-[1.2rem] leading-snug text-paper"
+          >
+            {block.text}
+            {block.attribution && (
+              <cite className="mt-2 block font-mono text-[9px] uppercase not-italic tracking-[0.12em] text-faint">
+                — {block.attribution}
+              </cite>
+            )}
+          </blockquote>
+        );
+      }
+      if (block.type === 'list') {
+        return (
+          <ul key={index} className="mt-3 list-disc space-y-1 pl-5 text-[14px] leading-relaxed text-paper-dim">
+            {block.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        );
+      }
+      return (
+        <p key={index} className="mt-3 text-[14px] leading-relaxed text-paper-dim">
+          {block.text}
+        </p>
       );
+    });
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
@@ -101,14 +334,15 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
               Studio
             </Link>
             <span>/</span>
-            <span className="text-signal">{draftSlug ? 'Edit draft' : 'New story'}</span>
+            <span className="text-signal">{articleId ? 'Edit story' : 'New story'}</span>
           </div>
           <h1 className="mt-2 font-display text-[clamp(1.7rem,3vw,2.2rem)] leading-none text-paper">
-            {draftSlug ? 'Continue the draft.' : 'Start a new story.'}
+            {isPublished ? 'Edit the published record.' : articleId ? 'Continue the draft.' : 'Start a new story.'}
           </h1>
           <p className="mt-2 font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">
-            {savedAt ? `Saved locally ${savedAt}` : 'Autosaves to this browser'} · {words} words ·{' '}
-            {sources.filter((source) => source.trim()).length} sources
+            {savedAt ? `Saved ${savedAt}` : articleId ? 'Not changed this session' : 'Unsaved draft'} ·{' '}
+            {words} words · {sources.filter((source) => source.publisher.trim()).length} sources ·{' '}
+            {backend === 'supabase' ? 'Supabase' : 'Local dev'}
           </p>
         </div>
 
@@ -124,48 +358,64 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
           </button>
           <button
             type="button"
-            onClick={() => {
-              try {
-                window.localStorage.setItem(
-                  STORAGE_KEY,
-                  JSON.stringify({ title, dek, category, verification, body, sources, assets }),
-                );
-                setSavedAt(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
-              } catch {
-                /* ignore */
-              }
-            }}
-            className="btn btn-outline h-9 px-3 text-[11px]"
+            onClick={save}
+            disabled={busy !== null}
+            className="btn btn-outline h-9 px-3 text-[11px] disabled:opacity-50"
           >
-            <Save size={13} /> Save
+            <Save size={13} /> {busy === 'save' ? 'Saving…' : 'Save'}
           </button>
           <button
             type="button"
             onClick={publish}
-            disabled={!ready}
+            disabled={!ready || busy !== null}
             className="btn btn-signal h-9 px-3 text-[11px] disabled:cursor-not-allowed disabled:opacity-40"
-            title={ready ? 'Publish' : 'Complete the checklist first'}
+            title={ready ? 'Publish this story' : 'Complete the checklist first'}
           >
-            <Send size={13} /> Publish
+            <Send size={13} /> {busy === 'publish' ? 'Publishing…' : isPublished ? 'Update' : 'Publish'}
           </button>
         </div>
       </div>
 
-      {published && (
+      {error && (
+        <div role="alert" className="mt-5 border border-down/45 bg-down/5 px-4 py-3">
+          <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-down">Not saved</p>
+          <p className="mt-1 text-[12px] leading-relaxed text-paper-dim">{error}</p>
+        </div>
+      )}
+
+      {notice && (
         <div role="status" className="mt-5 border border-signal/40 bg-signal/[0.06] px-4 py-3">
-          <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-signal">Preview build</p>
+          <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-signal">
+            {isPublished ? 'Published' : 'Saved'}
+          </p>
           <p className="mt-1 text-[12px] leading-relaxed text-muted">
-            Publishing is not connected. The draft passed every check and was saved in this browser —
-            no public story was created.
+            {notice}
+            {isPublished && slug && (
+              <>
+                {' '}
+                <Link href={`/news/${slug}`} className="text-paper underline decoration-signal underline-offset-2">
+                  Read it on the wire ↗
+                </Link>
+              </>
+            )}
           </p>
         </div>
       )}
 
-      <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
+      {isPublished && (
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 border-l-2 border-up/50 pl-3 font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">
+          <span className="text-up">Live on the wire</span>
+          <span>{publishedAt ? formatDateTime(publishedAt) : 'Published'}</span>
+          <span className="text-line-strong">·</span>
+          <span>{verification}</span>
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
         <div className="min-w-0 border border-line bg-panel/20">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
             <span className="font-mono text-[8px] uppercase tracking-[0.14em] text-faint">
-              {preview ? 'Reader preview' : 'Draft body'}
+              {preview ? 'Reader preview' : isPublished ? 'Story body' : 'Draft body'}
             </span>
             <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
               {verification} · {category}
@@ -182,7 +432,8 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
               </p>
               <div className="mx-auto mt-5 max-w-[64ch]">{renderPreview()}</div>
               <p className="mt-6 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                Preview · {assets.join(' · ') || 'no assets linked'}
+                Preview · {assets.join(' · ') || 'no assets linked'} ·{' '}
+                {sources.filter((source) => source.publisher.trim()).length} sources
               </p>
             </article>
           ) : (
@@ -194,10 +445,14 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
                 id="story-title"
                 rows={2}
                 value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) => setField(setTitle, event.target.value)}
                 placeholder="Headline"
+                aria-invalid={Boolean(fieldErrors.title)}
                 className="w-full resize-none bg-transparent font-display text-[clamp(1.6rem,3vw,2.4rem)] leading-[1.1] text-paper outline-none placeholder:text-faint/60 focus-visible:outline-none"
               />
+              {fieldErrors.title && (
+                <p className="mt-1 text-[11px] text-down">{fieldErrors.title}</p>
+              )}
 
               <label htmlFor="story-dek" className="sr-only">
                 Standfirst
@@ -206,10 +461,12 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
                 id="story-dek"
                 rows={2}
                 value={dek}
-                onChange={(event) => setDek(event.target.value)}
+                onChange={(event) => setField(setDek, event.target.value)}
                 placeholder="A one-sentence standfirst. What does the reader learn?"
+                aria-invalid={Boolean(fieldErrors.dek)}
                 className="mt-3 w-full resize-none border-t border-line bg-transparent pt-3 text-[13px] leading-relaxed text-muted outline-none placeholder:text-faint/60 focus-visible:outline-none"
               />
+              {fieldErrors.dek && <p className="mt-1 text-[11px] text-down">{fieldErrors.dek}</p>}
 
               <div className="mt-4 grid gap-3 border-y border-line py-3 sm:grid-cols-2">
                 <div>
@@ -219,7 +476,7 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
                   <select
                     id="story-category"
                     value={category}
-                    onChange={(event) => setCategory(event.target.value)}
+                    onChange={(event) => setField(setCategory, event.target.value as StoryCategory)}
                     className="input h-8 py-0 text-[11px]"
                   >
                     {categories.map((item) => (
@@ -236,10 +493,11 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
                   <select
                     id="story-verification"
                     value={verification}
-                    onChange={(event) => setVerification(event.target.value as Verification)}
-                    className="input h-8 py-0 text-[11px]"
+                    onChange={(event) => setField(setVerification, event.target.value as Verification)}
+                    disabled={verification === 'retracted'}
+                    className="input h-8 py-0 text-[11px] disabled:opacity-60"
                   >
-                    {verifications.map((item) => (
+                    {verificationOptions.map((item) => (
                       <option key={item.value} value={item.value} className="bg-ink">
                         {item.label}
                       </option>
@@ -254,12 +512,47 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
               <textarea
                 id="story-body"
                 value={body}
-                onChange={(event) => setBody(event.target.value)}
+                onChange={(event) => setField(setBody, event.target.value)}
                 placeholder={
-                  'Write the story body…\n\nUse a blank line between paragraphs. Start a section with "## " for a subheading.'
+                  'Write the story body…\n\nUse a blank line between paragraphs. Start a section with "## " for a subheading. Start a line with "> " for a quote; add "— Attribution" on its own line. Use "- " for a list.'
                 }
-                className="mt-4 min-h-[420px] w-full resize-y bg-transparent text-[13.5px] leading-[1.75] text-paper-dim outline-none placeholder:text-faint/60 focus-visible:outline-none"
+                aria-invalid={Boolean(fieldErrors.body)}
+                className="mt-4 min-h-[460px] w-full resize-y bg-transparent text-[13.5px] leading-[1.75] text-paper-dim outline-none placeholder:text-faint/60 focus-visible:outline-none"
               />
+              {fieldErrors.body && <p className="mt-1 text-[11px] text-down">{fieldErrors.body}</p>}
+
+              <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="story-event" className="label">
+                    Linked event slug
+                  </label>
+                  <input
+                    id="story-event"
+                    value={eventSlug}
+                    onChange={(event) => setField(setEventSlug, event.target.value)}
+                    placeholder="december-macro-window"
+                    className="input h-8 py-0 text-[11px]"
+                  />
+                </div>
+                <fieldset className="flex flex-wrap items-end gap-x-4 gap-y-2 pb-1">
+                  <legend className="sr-only">Story flags</legend>
+                  {[
+                    { label: 'Developing', checked: developing, set: setDeveloping },
+                    { label: 'Featured', checked: featured, set: setFeatured },
+                    { label: 'Sponsored', checked: sponsored, set: setSponsored },
+                  ].map((flag) => (
+                    <label key={flag.label} className="flex items-center gap-1.5 text-[10.5px] text-muted">
+                      <input
+                        type="checkbox"
+                        checked={flag.checked}
+                        onChange={(event) => setField(flag.set, event.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#1d3fbf]"
+                      />
+                      {flag.label}
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
             </div>
           )}
         </div>
@@ -267,8 +560,12 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
         <aside className="space-y-4">
           <section className="border border-line">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-              <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">Ready to publish</h2>
-              <span className={`font-mono text-[8px] uppercase tracking-[0.12em] ${ready ? 'text-up' : 'text-faint'}`}>
+              <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">
+                Ready to publish
+              </h2>
+              <span
+                className={`font-mono text-[8px] uppercase tracking-[0.12em] ${ready ? 'text-up' : 'text-faint'}`}
+              >
                 {checklist.filter((item) => item.done).length}/{checklist.length}
               </span>
             </div>
@@ -282,46 +579,116 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
                   >
                     <Check size={9} />
                   </span>
-                  <span className={`text-[10.5px] leading-snug ${item.done ? 'text-paper-dim' : 'text-faint'}`}>
+                  <span
+                    className={`text-[10.5px] leading-snug ${item.done ? 'text-paper-dim' : 'text-faint'}`}
+                  >
                     {item.label}
                   </span>
                 </li>
               ))}
             </ul>
+            {fieldErrors.sources && (
+              <p className="border-t border-down/30 px-4 py-2 text-[10.5px] text-down">
+                {fieldErrors.sources}
+              </p>
+            )}
+            {fieldErrors.assets && (
+              <p className="border-t border-down/30 px-4 py-2 text-[10.5px] text-down">
+                {fieldErrors.assets}
+              </p>
+            )}
           </section>
 
           <section className="border border-line">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">Sources</h2>
               <span className="font-mono text-[8px] uppercase text-faint">
-                {sources.filter((source) => source.trim()).length} attached
+                {sources.filter((source) => source.publisher.trim()).length} attached
               </span>
             </div>
-            <div className="space-y-2 p-3">
+            <div className="space-y-3 p-3">
               {sources.map((source, index) => (
-                <div key={index} className="flex items-center gap-1.5">
+                <div key={index} className="rounded-xs border border-line/70 p-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[7.5px] uppercase tracking-[0.12em] text-faint">
+                      Source {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSources((current) =>
+                          current.length === 1
+                            ? [{ publisher: '', title: '', url: '' }]
+                            : current.filter((_, position) => position !== index),
+                        )
+                      }
+                      className="flex h-6 w-6 items-center justify-center rounded-xs text-faint hover:text-down"
+                      aria-label={`Remove source ${index + 1}`}
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
                   <input
-                    value={source}
+                    value={source.publisher}
                     onChange={(event) =>
-                      setSources((current) => current.map((value, position) => (position === index ? event.target.value : value)))
+                      setSources((current) =>
+                        current.map((value, position) =>
+                          position === index ? { ...value, publisher: event.target.value } : value,
+                        ),
+                      )
                     }
-                    placeholder="Publisher — document"
-                    aria-label={`Source ${index + 1}`}
-                    className="h-8 w-full rounded-xs border border-line bg-ink-raised px-2 text-[10.5px] text-paper outline-none placeholder:text-faint/60 focus:border-paper"
+                    placeholder="Publisher"
+                    aria-label={`Source ${index + 1} publisher`}
+                    className="mt-1.5 h-8 w-full rounded-xs border border-line bg-ink-raised px-2 text-[10.5px] text-paper outline-none placeholder:text-faint/60 focus:border-paper"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setSources((current) => current.filter((_, position) => position !== index))}
-                    className="flex h-8 w-7 shrink-0 items-center justify-center rounded-xs border border-line text-faint hover:text-down"
-                    aria-label={`Remove source ${index + 1}`}
-                  >
-                    <X size={11} />
-                  </button>
+                  {fieldErrors[`sources.${index}.publisher`] && (
+                    <p className="mt-1 text-[9.5px] text-down">
+                      {fieldErrors[`sources.${index}.publisher`]}
+                    </p>
+                  )}
+                  <input
+                    value={source.title}
+                    onChange={(event) =>
+                      setSources((current) =>
+                        current.map((value, position) =>
+                          position === index ? { ...value, title: event.target.value } : value,
+                        ),
+                      )
+                    }
+                    placeholder="Document or dataset"
+                    aria-label={`Source ${index + 1} document`}
+                    className="mt-1.5 h-8 w-full rounded-xs border border-line bg-ink-raised px-2 text-[10.5px] text-paper outline-none placeholder:text-faint/60 focus:border-paper"
+                  />
+                  {fieldErrors[`sources.${index}.title`] && (
+                    <p className="mt-1 text-[9.5px] text-down">
+                      {fieldErrors[`sources.${index}.title`]}
+                    </p>
+                  )}
+                  <input
+                    value={source.url}
+                    onChange={(event) =>
+                      setSources((current) =>
+                        current.map((value, position) =>
+                          position === index ? { ...value, url: event.target.value } : value,
+                        ),
+                      )
+                    }
+                    placeholder="https://… (optional)"
+                    aria-label={`Source ${index + 1} URL`}
+                    className="mt-1.5 h-8 w-full rounded-xs border border-line bg-ink-raised px-2 text-[10.5px] text-paper outline-none placeholder:text-faint/60 focus:border-paper"
+                  />
+                  {fieldErrors[`sources.${index}.url`] && (
+                    <p className="mt-1 text-[9.5px] text-down">
+                      {fieldErrors[`sources.${index}.url`]}
+                    </p>
+                  )}
                 </div>
               ))}
               <button
                 type="button"
-                onClick={() => setSources((current) => [...current, ''])}
+                onClick={() =>
+                  setSources((current) => [...current, { publisher: '', title: '', url: '' }])
+                }
                 className="inline-flex items-center gap-1.5 font-mono text-[8.5px] uppercase tracking-[0.1em] text-signal hover:text-paper"
               >
                 <Plus size={10} /> Add source
@@ -331,7 +698,9 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
 
           <section className="border border-line">
             <div className="border-b border-line px-4 py-2.5">
-              <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">Linked assets</h2>
+              <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">
+                Linked assets
+              </h2>
             </div>
             <div className="flex flex-wrap gap-1.5 p-3">
               {ASSET_META.map((asset) => {
@@ -361,10 +730,122 @@ export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: stri
             </div>
           </section>
 
+          {isPublished && (
+            <section className="border border-line">
+              <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+                <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">
+                  Correction history
+                </h2>
+                <span className="font-mono text-[8px] uppercase text-faint">
+                  {corrections.length} {corrections.length === 1 ? 'entry' : 'entries'}
+                </span>
+              </div>
+
+              {corrections.length > 0 && (
+                <ol className="divide-y divide-line border-b border-line">
+                  {corrections.map((correction) => (
+                    <li key={correction.id} className="px-4 py-3">
+                      <time className="font-mono text-[8px] uppercase tracking-[0.12em] text-signal">
+                        {formatDateTime(correction.changedAt)}
+                      </time>
+                      <p className="mt-1 text-[10.5px] leading-relaxed text-paper-dim">
+                        {correction.summary}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              <div className="space-y-2 p-3">
+                <label htmlFor="correction-summary" className="label">
+                  New correction
+                </label>
+                <textarea
+                  id="correction-summary"
+                  rows={3}
+                  value={correctionSummary}
+                  onChange={(event) => setCorrectionSummary(event.target.value)}
+                  placeholder="What was wrong, and what changed?"
+                  className="input min-h-[72px] py-2 text-[11px]"
+                />
+                <input
+                  value={correctionOriginal}
+                  onChange={(event) => setCorrectionOriginal(event.target.value)}
+                  placeholder="Original wording (optional)"
+                  aria-label="Original wording"
+                  className="h-8 w-full rounded-xs border border-line bg-ink-raised px-2 text-[10.5px] text-paper outline-none placeholder:text-faint/60 focus:border-paper"
+                />
+                <input
+                  value={correctionCorrected}
+                  onChange={(event) => setCorrectionCorrected(event.target.value)}
+                  placeholder="Corrected wording (optional)"
+                  aria-label="Corrected wording"
+                  className="h-8 w-full rounded-xs border border-line bg-ink-raised px-2 text-[10.5px] text-paper outline-none placeholder:text-faint/60 focus:border-paper"
+                />
+                <button
+                  type="button"
+                  onClick={recordCorrection}
+                  disabled={busy !== null || correctionSummary.trim().length < 10}
+                  className="btn btn-outline h-8 w-full text-[10px] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ShieldCheck size={11} />{' '}
+                  {busy === 'correction' ? 'Recording…' : 'Record correction'}
+                </button>
+                <p className="text-[9.5px] leading-relaxed text-faint">
+                  Correction entries are appended and dated. They set the story to the corrected
+                  state on publication.
+                </p>
+              </div>
+            </section>
+          )}
+
+          {isPublished && (
+            <section className="border border-down/35">
+              <div className="border-b border-down/25 px-4 py-2.5">
+                <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-down">
+                  Retraction
+                </h2>
+              </div>
+              {retraction ? (
+                <div className="p-3">
+                  <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-down">
+                    Retracted {formatDateTime(retraction.date)}
+                  </p>
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-paper-dim">
+                    {retraction.reason}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2 p-3">
+                  <textarea
+                    rows={3}
+                    value={retractionReason}
+                    onChange={(event) => setRetractionReason(event.target.value)}
+                    placeholder="Public reason for withdrawing the story."
+                    aria-label="Retraction reason"
+                    className="input min-h-[72px] py-2 text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={retract}
+                    disabled={busy !== null || retractionReason.trim().length < 20}
+                    className="btn h-8 w-full border border-down/50 bg-down/10 text-[10px] text-down disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {busy === 'retract' ? 'Retracting…' : 'Retract story'}
+                  </button>
+                  <p className="text-[9.5px] leading-relaxed text-faint">
+                    The URL and original record stay public. The reason is shown above the body.
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="border border-line bg-panel/30 p-3">
             <p className="font-mono text-[8px] uppercase leading-relaxed tracking-[0.1em] text-faint">
-              Preview build · drafts save to this browser only. Publishing, review and payouts will
-              connect to Supabase and Solana in the next milestone.
+              {backend === 'supabase'
+                ? 'Saved to Supabase Postgres. RLS only permits the signed-in creator to write this article.'
+                : 'Saved to the local development store. Configure Supabase to persist to Postgres with RLS.'}
             </p>
           </div>
         </aside>
