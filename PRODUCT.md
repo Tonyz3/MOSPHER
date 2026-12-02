@@ -1,10 +1,10 @@
 # MOSPHER — Product Specification
 
-> This document is the authoritative description of the product implemented in this repository. It is derived from the original starter brief and the decisions taken while building milestone 1. Where the original brief was silent, the decision and its rationale are recorded at the end.
+> This document is the authoritative description of the product implemented in this repository. It is derived from the original starter brief and the decisions taken while building milestones 1–2. Where the original brief was silent, the decision and its rationale are recorded at the end.
 
 ## 1. Identity
 
-**MOSPHER** — *Where news meets markets.*
+**MOSPHER** — *Intelligence moves markets.*
 
 A Solana-native crypto publication and market-intelligence platform. MOSPHER joins independent reporting to the market context and on-chain record behind it: every story is linked to the assets it touches and the event it belongs to, and every claim carries a verification state.
 
@@ -27,7 +27,7 @@ One record with four linked layers:
 1. **Reporting** — a bylined story with a verification state and a source trail.
 2. **Assets** — the tickers the story touches, each with a market page showing the reporting around it.
 3. **Events** — a dated timeline that groups developing stories so the record survives the news cycle.
-4. **On-chain** — verified token associations and creator payouts with public receipts.
+4. **On-chain** — verified token associations, designed token discovery and creator payouts with public receipts once the payout rail ships.
 
 The link runs both ways: a story lists its assets and event; an asset page lists the stories that cite it; an event collects the entries and sources behind it.
 
@@ -36,7 +36,7 @@ The link runs both ways: a story lists its assets and event; an asset page lists
 | Persona | Job to be done | What MOSPHER gives them |
 | --- | --- | --- |
 | **The crypto-native reader** | Understand why a market moved and whether the explanation is credible | Reporting linked to assets and events, with visible verification state |
-| **The independent researcher / creator** | Publish rigorous work, build reputation, get paid | Creator Studio: drafts, verification workflow, analytics, on-chain splits |
+| **The independent researcher / creator** | Publish rigorous work, build reputation, get paid | Creator Studio: drafts, verification workflow, analytics, planned on-chain splits |
 | **The small newsroom / desk** | Run a publication without building infrastructure | Team seats, review queue, publication analytics, exportable audience |
 
 ## 5. Product principles
@@ -44,11 +44,11 @@ The link runs both ways: a story lists its assets and event; an asset page lists
 These are non-negotiable and are reflected in the interface, not just the copy.
 
 1. **News is independent of tokens.** Coverage cannot be bought. There is no MOSPHER token and no plan to launch one.
-2. **Verification is a record, not a score.** Confirmed / Developing / Unverified / Disputed describe what has been checked at publication. They can move backwards.
+2. **Verification is a record, not a score.** Unverified / Verified / Disputed / Corrected / Retracted describe what has been checked at publication. They can move backwards.
 3. **Corrections are dated and preserved.** Silent edits to material claims are prohibited.
 4. **Sponsorship is labelled and quarantined.** Sponsored placements never enter the wire or the event tracker and never affect verification.
 5. **Market data is context, not advice.** No price targets, no trading signals, no paid asset coverage.
-6. **Sample data is labelled.** When no market API key is configured the interface says “Sample”; illustrative values are never presented as live prices.
+6. **Sample data is labelled.** The keyless CoinGecko path is attempted first. If it is unreachable the interface says “Sample”; illustrative values are never presented as live prices.
 7. **The reader can leave.** Watchlists, notes, audience records and payout history are exportable. Creators keep copyright in their work.
 
 ## 6. Information architecture
@@ -59,6 +59,7 @@ These are non-negotiable and are reflected in the interface, not just the copy.
 │   └── /news/[slug]      Article + sources + linked assets + event
 ├── /markets              Market snapshot, movers, coverage index
 │   └── /markets/[symbol] Asset page: chart, stats, reporting, events
+├── /topic/[slug]         Seven desks: Bitcoin, Ethereum, Solana, DeFi, Technology, Regulation, Analysis
 ├── /events               Event tracker with dated timelines
 ├── /creators             Creator programme
 ├── /pricing              Membership plans + comparison
@@ -79,16 +80,15 @@ These are non-negotiable and are reflected in the interface, not just the copy.
 
 The homepage must communicate the whole product in one scroll, with real interaction rather than a static brochure.
 
-- **Hero** — brand promise, clear primary/secondary actions, a live “Mospher pulse” instrument showing the flagship asset with orbiting tracked assets, and an honest data-mode indicator.
-- **The Wire** — a featured lead story plus the latest reports and a linked event. Every card shows category, verification state, byline and linked assets.
-- **Market snapshot** — a sortable table with tracked cap, 24h volume and advancing count; sample/live provenance is visible.
-- **Signal chain** — a diagram that literally demonstrates story → assets → event.
-- **Event tracker** — four event cards with state and entry counts.
-- **Creator Studio** — product mock plus the value proposition and entry points.
-- **Standards** — the four verification states explained.
-- **Membership** — three plans with a monthly/annual toggle.
-- **FAQ** — accessible accordion.
-- **Closing CTA** — account creation and newsletter capture.
+- **Utility bar + 10-desk navigation** — edition, date, live-data state, search, sign-in and publish, plus Latest, Markets, Bitcoin, Ethereum, Solana, DeFi, Technology, Regulation, Analysis and Events.
+- **Lead block** — asymmetric lead story with an oversized serif headline, latest rail, most-read list and event watch.
+- **From the desk** — three secondary stories with verification states, bylines and asset chips.
+- **Market intelligence** — a full-bleed dark panel: global cap, 24h volume, BTC/ETH dominance, Alternative.me sentiment, leaders, gainers and losers, with source and freshness visible.
+- **Event intelligence** — dated records linked to their stories.
+- **Token discovery** — a desk-curated Solana watchlist from DexScreener with contract attribution, coverage links and a labelled fixture fallback.
+- **Creator discovery** — profiles with beat, source count and verification rate, independent of token popularity.
+- **Standards** — the five verification states explained.
+- **Newsletter and footer** — newsletter capture, five-column footer with desks, preview-build disclosure.
 
 ### 7.2 The Wire
 
@@ -154,7 +154,7 @@ The homepage must communicate the whole product in one scroll, with real interac
 
 ### 7.11 Standards and legal
 
-- Standards page with anchored sections, the verification ladder and a dated corrections log.
+- Standards page with anchored sections, the five-state verification ladder and a dated corrections log.
 - Legal pages generated from structured content with a visible “preview build, not legal advice” notice.
 
 ## 8. Content model
@@ -162,10 +162,10 @@ The homepage must communicate the whole product in one scroll, with real interac
 ```ts
 Story {
   slug, title, dek, category, verification,
-  publishedAt, readMinutes, author,
-  assets[], eventSlug?, featured?, sponsored?,
+  publishedAt, updatedAt?, readMinutes, author,
+  assets[], eventSlug?, featured?, sponsored?, developing?,
   blocks[] (p | h2 | quote | list | callout),
-  sources[]
+  sources[], corrections[]?, retraction?
 }
 
 EventRecord {
@@ -179,8 +179,19 @@ MarketAsset {
   marketCap, volume24h, sparkline[], chain, contract?, about
 }
 
-Author   { name, handle, role, initials }
-Plan     { id, name, summary, monthly, annual, cta, href, features[] }
+MarketGlobal {
+  totalMarketCap, totalVolume, btcDominance, ethDominance,
+  marketCapChange24h, source (coingecko | tracked)
+}
+
+TokenSnapshot { mode, tokens[], notice? }
+Token        { address, symbol, name, priceUsd, change24h, liquidityUsd,
+               volume24h, marketCap?, dex, pairUrl, relatedStory? }
+
+Author         { name, handle, role, initials }
+CreatorProfile { handle, name, role, beat, bio, sourceCount,
+                 verificationRate, latestSlug }
+Plan           { id, name, summary, monthly, annual, cta, href, features[] }
 ```
 
 The Supabase schema in `supabase/schema.sql` is the intended relational home for stories, events, sources, assets, token associations, profiles and payments. It is **not** wired up in this milestone.
@@ -197,9 +208,9 @@ No advertising in the editorial feed. Commercial placements, if introduced, must
 
 ## 10. Brand and design direction
 
-- **Editorial, not “crypto startup”.** Newspaper structure — hairline rules, numbered sections, serif display — combined with terminal-grade data typography.
-- **Dark only.** A deliberate single theme: `#060607` ink, warm `#f4f1ea` paper, vermilion `#ff4a1c` signal. One accent, used sparingly.
-- **Typography.** Instrument Serif for display and pull quotes; Instrument Sans for UI; JetBrains Mono for data, labels and timestamps. All self-hosted.
+- **Editorial, not “crypto startup”.** Newspaper structure — hairline rules, numbered sections, asymmetric leads — combined with terminal-grade data typography.
+- **Light editorial surface, dark data panels.** Warm `#f7f4ed` ink, `#fcfaf5` raised paper, `#14151a` type and a restrained cobalt `#1d3fbf` signal. Market intelligence inverts to a dark panel via `.surface-dark`; it is a deliberate second surface, not a second theme.
+- **Typography.** Newsreader for display and pull quotes; Instrument Sans for UI; JetBrains Mono for prices, labels and timestamps. All self-hosted.
 - **No stock photography.** Story artwork is generated deterministically from the slug and category, so the visual language is consistent and every story has a stable fingerprint.
 - **Motion is functional.** Marquee ticker, orbit rings, scroll reveals, hover rules. Everything respects `prefers-reduced-motion`.
 - **Mobile first at 320px.** Tables scroll, navigation becomes a full-screen drawer, the ticker simplifies.
@@ -218,14 +229,17 @@ No advertising in the editorial feed. Commercial placements, if introduced, must
 
 ## 12. Data integrity rules
 
-- Live prices: server-side CoinGecko request, 30-second revalidation; API key never exposed to the browser.
-- No key: `mode: "sample"`, badge in the ticker, notice on the table, note on asset pages and the API response.
-- Studio figures are explicitly labelled illustrative.
+- Live prices: server-side CoinGecko request, keyless by default with an optional server-only demo key; 30–60-second revalidation.
+- If CoinGecko is unreachable: `mode: "sample"`, badge in the ticker, notice on the table, note on asset pages and the API response.
+- Global aggregates come from CoinGecko `/global`; tracked-only fallbacks are labelled tracked, never global.
+- Sentiment comes from Alternative.me; an unreachable feed says so rather than estimating a number.
+- Token discovery comes from DexScreener for a fixed six-token watchlist; the fixture path says “Fixture · not live”.
+- Studio figures and payout records are explicitly labelled illustrative; no payment is claimed as settled.
 - Newsletter sign-ups in this build are stored in the browser only, and the success message says so.
 - Contact form hands off to the user’s email client; nothing is stored server-side.
 - Auth forms validate but create nothing, and say so.
 
-## 13. Non-goals for milestone 1
+## 13. Non-goals for milestone 2
 
 - Real authentication, sessions or protected routes.
 - Database persistence or publishing.
@@ -241,12 +255,12 @@ No advertising in the editorial feed. Commercial placements, if introduced, must
 | --- | --- |
 | Next.js App Router with React Server Components | Content is static and SEO-critical; server rendering avoids shipping editorial data to the client and gives per-route metadata. |
 | Static editorial content in typed TS modules | No CMS in scope; typed content catches errors at build time and is trivial to migrate to Supabase later. |
-| Sample market data behind an explicit mode | Empty price fields look broken; unlabelled sample prices violate the brief. A labelled sample is honest and demonstrates the full UI. |
-| Dark-only theme | Coherent editorial identity, less QA surface, matches the terminal/newswire concept. |
+| Keyless public market data with an explicit fallback mode | Empty price fields look broken; unlabelled sample prices violate the brief. A labelled fallback is honest and demonstrates the full UI. |
+| Light editorial page with scoped dark market panels | Reads as a publication rather than a terminal, while keeping data visually distinct and legible. |
 | Generated SVG artwork | No licensed imagery available; deterministic visuals keep the site cohesive and fast. |
 | Local-only demo interactions (newsletter, auth, studio save) | No backend in scope. Every simulated action states its limitation rather than faking success. |
 | Fictional bylines and sample stories | Avoids attributing invented claims to real people or outlets; all content is clearly flagged as preview material in the footer. |
-| Instrument Serif + Instrument Sans + JetBrains Mono | Distinctive editorial voice with strong data legibility; all open-licensed and self-hosted. |
+| Newsreader + Instrument Sans + JetBrains Mono | Distinctive editorial voice with strong data legibility; all open-licensed and self-hosted. |
 | 80/20 creator split and plan pricing | Concrete enough to demo the business model; deliberately documented as provisional. |
 
 ## 15. Next milestones

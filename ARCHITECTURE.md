@@ -8,8 +8,8 @@
 | Language | TypeScript (strict) | Path alias `@/*` |
 | Styling | Tailwind CSS v4 + CSS custom properties | Tokens in `app/globals.css` via `@theme`; semantic classes in `@layer components` |
 | Icons | `lucide-react` | Tree-shaken, no icon font |
-| Data | Typed modules + CoinGecko (server-side) | No database in this milestone |
-| Fonts | Self-hosted woff2 | Instrument Serif, Instrument Sans (variable), JetBrains Mono (variable) |
+| Data | Typed modules + CoinGecko, Alternative.me and DexScreener (all server-side) | No database in this milestone |
+| Fonts | Self-hosted woff2 | Newsreader (variable normal + italic), Instrument Sans (variable), JetBrains Mono (variable) |
 
 No state library, chart library, animation library or CSS-in-JS runtime is used. Charts, the orb and editorial artwork are hand-built SVG; interaction is React state plus CSS transitions.
 
@@ -23,11 +23,11 @@ Request
      └─ studio/layout.tsx           StudioShell (client) + dashboard/editor
 ```
 
-- **Static by default.** All marketing routes are statically generated. `getMarketSnapshot()` returns sample data instantly without a key; with a key it fetches with `revalidate: 30`, so market-bearing routes become ISR at a 30-second cadence.
+- **Static by default.** All marketing routes are statically generated. `getMarketSnapshot()` always attempts the keyless CoinGecko public API and revalidates every 30 s with an optional key, 60 s without. If the request fails, it returns labelled sample data instead of throwing.
 - **Server Components** render all content, metadata and market tables. Client Components are limited to genuine interaction: header/drawer, search dialog, accordion, sortable table, pricing toggle, forms, editor, reveals.
 - **No hydration of editorial data** beyond what a client component needs (e.g. the search index is a compact static list).
 
-`app/(marketing)/news/[slug]` and `app/(marketing)/markets/[symbol]` use `generateStaticParams` with `dynamicParams = false`, so unknown slugs return 404 without a runtime lookup.
+`app/(marketing)/news/[slug]`, `app/(marketing)/markets/[symbol]` and `app/(marketing)/topic/[slug]` use `generateStaticParams` with `dynamicParams = false`, so unknown slugs return 404 without a runtime lookup.
 
 ## Directory map
 
@@ -39,11 +39,12 @@ app/
   not-found.tsx               Standalone 404
   robots.ts / sitemap.ts
   rss.xml/route.ts
-  api/markets/route.ts        JSON snapshot: { assets, mode, updatedAt, source }
+  api/markets/route.ts        JSON snapshot: { assets, mode, global, updatedAt, source }
   (marketing)/
     layout.tsx  page.tsx
     news/       page.tsx, [slug]/page.tsx
     markets/    page.tsx, [symbol]/page.tsx
+    topic/      [slug]/page.tsx (seven desks)
     events/ creators/ pricing/ about/ standards/ contact/
     legal/terms/ legal/privacy/
   (auth)/login/ (auth)/signup/
@@ -53,50 +54,66 @@ components/
   ui/          Button, Reveal, SectionHeading, Sparkline, Delta, Badge, Avatar, CopyButton
   site/        Header, Footer, Ticker, SearchDialog, PageHeader, StoryCard*, StoryVisual,
                MarketTable, SignalOrb, Accordion, PricingTable, NewsletterForm, ContactForm, LegalDoc
-  home/        SignalChain, StudioPreview, StandardsLadder
+  home/        MarketIntelligence, TokenBoard, CreatorSpotlight, StudioPreview, StandardsLadder
   markets/     PriceChart
   studio/      StudioShell, AudienceChart, StoryEditor
   auth/        AuthForm
 lib/
-  content/     site, stories, events, assets, plans (typed fixtures)
-  markets.ts   Snapshot builder + deterministic sparkline generator
-  coingecko.ts Server-only fetch
+  content/     site, stories, events, assets, plans, topics, creators (typed fixtures)
+  markets.ts   Snapshot builder + deterministic sparkline fallback
+  coingecko.ts Server-only CoinGecko fetch (keyless or demo key)
+  sentiment.ts Server-only Alternative.me Fear & Greed fetch
+  dexscreener.ts Server-only Solana token snapshot + labelled fixture fallback
   format.ts    Currency / compact / percent / date helpers
   types.ts     Domain types
-  verification.ts  Label metadata
+  verification.ts  Story and event label metadata
   search-index.ts  Static command-palette index
   seo.ts       Metadata factory
 supabase/schema.sql   Target relational model (not connected)
 scripts/       fetch-fonts.mjs, check-brand.mjs
-public/fonts/  4 woff2 files (~104 kB total)
+public/fonts/  Newsreader + Instrument Sans + JetBrains Mono (~340 kB total)
 ```
 
 ## Market data flow
 
 ```
-CoinGecko ──fetch(30s revalidate)──► lib/coingecko.ts
-                                        │
-COINGECKO_API_KEY ──present?────────────┤
-                                        ▼
-                              lib/markets.ts getMarketSnapshot()
-                                   │ live             │ missing key / error
-                                   ▼                  ▼
-                            MarketSnapshot{mode:'live'}   MarketSnapshot{mode:'sample'}
-                                   │
-             ┌─────────────────────┼───────────────────────┐
-             ▼                     ▼                       ▼
-     (marketing)/layout     market tables/orb        /api/markets JSON
-        header ticker        asset + article rails    (Cache-Control: 30s)
+        CoinGecko public API ─┐
+   optional demo API key ────┤──► lib/coingecko.ts
+                             │      /coins/markets + /global
+                             ▼
+                   lib/markets.ts getMarketSnapshot()
+                        │ live               │ unreachable
+                        ▼                    ▼
+              MarketSnapshot{mode:'live'}   MarketSnapshot{mode:'sample'}
+                        │
+        ┌───────────────┼───────────────────────┐
+        ▼               ▼                       ▼
+(marketing)/layout  market tables/homepage   /api/markets JSON
+   header ticker     asset + article rails   (Cache-Control: 30s)
 ```
 
-Sample values come from `lib/content/assets.ts`; sparklines are generated with a seeded PRNG from the symbol, so server and client renders agree and charts are stable across builds. `mode` is threaded through every market surface and rendered as a visible label.
+Global aggregates come from CoinGecko `/global` when it responds; otherwise
+`deriveGlobal()` sums only the tracked assets and sets `source: 'tracked'`, so
+the UI never calls tracked figures global. Sample values come from
+`lib/content/assets.ts`; sparklines use a seeded PRNG from the symbol, so server
+and client renders agree. `mode` is threaded through every market surface and
+rendered as a visible label.
+
+Two other data paths are deliberately narrow:
+
+- `lib/sentiment.ts` reads Alternative.me Fear & Greed. If the feed fails, the
+  homepage says so; it does not estimate a replacement number.
+- `lib/dexscreener.ts` reads a fixed six-token Solana watchlist from
+  DexScreener's `/tokens/v1/solana` endpoint, chooses the deepest pair per
+  token and labels the fixture path “Fixture · not live”. It is not an
+  algorithmic trending feed and carries no token promotion.
 
 ## Design system
 
 Tokens live in `@theme`:
 
-- Colours: `ink`, `ink-raised`, `panel`, `panel-2`, `line`, `line-strong`, `paper`, `paper-dim`, `muted`, `faint`, `signal`, `up`, `down`.
-- Type: `font-display` (Instrument Serif), `font-sans` (Instrument Sans), `font-mono` (JetBrains Mono).
+- Colours: `ink`, `ink-raised`, `panel`, `panel-2`, `line`, `line-strong`, `paper`, `paper-dim`, `muted`, `faint`, `signal`, `signal-soft`, `up`, `down`. The token names are historical: `ink` is now the warm page, `paper` the near-black type. `.surface-dark` flips the same tokens for market panels.
+- Type: `font-display` (Newsreader), `font-sans` (Instrument Sans), `font-mono` (JetBrains Mono).
 - Motion: named animations `marquee`, `orbit`, `breathe`, `blink`, `rise`.
 
 Semantic component classes (`.btn`, `.chip`, `.card`, `.input`, `.eyebrow`, `.display`, `.article-body`, `.reveal`) keep repeated patterns consistent and let utilities override them (utilities layer beats components layer in Tailwind v4).
@@ -104,7 +121,7 @@ Semantic component classes (`.btn`, `.chip`, `.card`, `.input`, `.eyebrow`, `.di
 Fonts are self-hosted because:
 1. no third-party request or layout shift on first paint;
 2. the build works offline;
-3. total type payload is ~104 kB rather than multiple CSS fetches.
+3. total type payload is ~340 kB rather than multiple CSS fetches.
 
 ## Accessibility implementation
 

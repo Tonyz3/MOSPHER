@@ -44,7 +44,7 @@ export default function PrivacyPage() {
           title: '4. Sharing',
           paragraphs: [
             'We share data with processors that host the service, send email and process payments, under contracts that limit their use of it. We may disclose data where required by law.',
-            'Creator payout receipts are public on-chain by design. Subscriber identities are never published.',
+            'When creator payouts ship, settled receipts will be public on-chain by design. Subscriber identities are never published.',
           ],
         },
         {

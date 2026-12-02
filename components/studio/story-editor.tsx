@@ -20,17 +20,18 @@ type Seed = {
 const STORAGE_KEY = 'mospher:studio:draft';
 const categories = storyCategories.filter((category) => category !== 'All');
 const verifications: { value: Verification; label: string }[] = [
-  { value: 'developing', label: 'Developing' },
-  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'verified', label: 'Verified' },
   { value: 'unverified', label: 'Unverified' },
   { value: 'disputed', label: 'Disputed' },
+  { value: 'corrected', label: 'Corrected' },
+  { value: 'retracted', label: 'Retracted' },
 ];
 
 export function StoryEditor({ seed, draftSlug }: { seed?: Seed; draftSlug?: string }) {
   const [title, setTitle] = useState(seed?.title ?? '');
   const [dek, setDek] = useState(seed?.dek ?? '');
   const [category, setCategory] = useState(seed?.category ?? 'Markets');
-  const [verification, setVerification] = useState<Verification>(seed?.verification ?? 'developing');
+  const [verification, setVerification] = useState<Verification>(seed?.verification ?? 'unverified');
   const [body, setBody] = useState(seed?.body ?? '');
   const [sources, setSources] = useState<string[]>(seed?.sources?.length ? seed.sources : ['']);
   const [assets, setAssets] = useState<string[]>(seed?.assets ?? []);

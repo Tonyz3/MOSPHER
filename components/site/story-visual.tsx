@@ -2,8 +2,13 @@ import type { StoryCategory } from '@/lib/types';
 
 const motifByCategory: Record<StoryCategory, 'chart' | 'orbit' | 'columns' | 'network' | 'wave' | 'grid'> = {
   Markets: 'chart',
+  Bitcoin: 'grid',
+  Ethereum: 'network',
   Solana: 'orbit',
+  DeFi: 'columns',
+  Technology: 'grid',
   Regulation: 'columns',
+  Analysis: 'chart',
   'On-chain': 'network',
   Creators: 'wave',
   Infrastructure: 'grid',
@@ -39,7 +44,7 @@ export function StoryVisual({
 
   return (
     <div
-      className={`relative overflow-hidden border border-line bg-[radial-gradient(circle_at_28%_18%,rgba(255,74,28,0.13),transparent_58%),radial-gradient(circle_at_78%_82%,rgba(244,241,234,0.05),transparent_55%)] ${className}`.trim()}
+      className={`relative overflow-hidden border border-line bg-[radial-gradient(circle_at_28%_18%,rgba(29,63,191,0.10),transparent_58%),radial-gradient(circle_at_78%_82%,rgba(20,21,26,0.04),transparent_55%)] ${className}`.trim()}
       aria-hidden="true"
     >
       <div className="absolute inset-0 grid-overlay opacity-60" />
@@ -72,7 +77,7 @@ export function StoryVisual({
                 })
                 .join(' ')}
               fill="none"
-              stroke="#ff4a1c"
+              stroke="#1d3fbf"
               strokeWidth="1.4"
               opacity="0.85"
             />
@@ -104,12 +109,12 @@ export function StoryVisual({
                   cx={width / 2 + Math.cos(angle) * radius}
                   cy={height / 2 + Math.sin(angle) * radius}
                   r={index === 0 ? 3.2 : 1.6}
-                  fill={index === 0 ? '#ff4a1c' : 'currentColor'}
+                  fill={index === 0 ? '#1d3fbf' : 'currentColor'}
                   opacity={index === 0 ? 1 : 0.5}
                 />
               );
             })}
-            <circle cx={width / 2} cy={height / 2} r="18" fill="#ff4a1c" opacity="0.12" />
+            <circle cx={width / 2} cy={height / 2} r="18" fill="#1d3fbf" opacity="0.12" />
           </g>
         )}
 
@@ -118,7 +123,7 @@ export function StoryVisual({
             {[0, 1, 2].map((column) => (
               <g key={column} transform={`translate(${74 + column * 92} 34)`}>
                 <rect width="62" height="172" fill="none" stroke="currentColor" strokeWidth="0.7" opacity="0.22" />
-                <line x1="12" y1="22" x2="50" y2="22" stroke="#ff4a1c" strokeWidth="2" opacity="0.7" />
+                <line x1="12" y1="22" x2="50" y2="22" stroke="#1d3fbf" strokeWidth="2" opacity="0.7" />
                 {Array.from({ length: 7 }).map((_, line) => (
                   <line
                     key={line}
@@ -148,12 +153,12 @@ export function StoryVisual({
                 .map((_, index) => `${index === 0 ? 'M' : 'L'}${60 + index * 44} ${100 + Math.sin(index) * 46}`)
                 .join(' ')}
               fill="none"
-              stroke="#ff4a1c"
+              stroke="#1d3fbf"
               strokeWidth="1.1"
               opacity="0.6"
             />
             <circle cx={width / 2} cy={height / 2} r="34" fill="none" stroke="currentColor" strokeWidth="0.8" opacity="0.35" />
-            <circle cx={width / 2} cy={height / 2} r="3.4" fill="#ff4a1c" />
+            <circle cx={width / 2} cy={height / 2} r="3.4" fill="#1d3fbf" />
           </g>
         )}
 
@@ -174,7 +179,7 @@ export function StoryVisual({
                   })
                   .join(' ')}
                 fill="none"
-                stroke={row === 2 ? '#ff4a1c' : 'currentColor'}
+                stroke={row === 2 ? '#1d3fbf' : 'currentColor'}
                 strokeWidth={row === 2 ? 1.5 : 0.8}
                 opacity={row === 2 ? 0.9 : 0.24}
               />
@@ -195,7 +200,7 @@ export function StoryVisual({
                   y={42 + row * 42}
                   width="38"
                   height="28"
-                  fill={active ? '#ff4a1c' : 'none'}
+                  fill={active ? '#1d3fbf' : 'none'}
                   fillOpacity={active ? 0.5 : 0}
                   stroke="currentColor"
                   strokeWidth="0.7"

@@ -88,7 +88,11 @@ export function MarketTable({
               <th scope="col" className="hidden py-2.5 pr-3 text-right font-mono text-[9px] font-normal uppercase tracking-[0.16em] text-faint sm:table-cell">
                 7d
               </th>
-              {!compact && <th scope="col" className="w-8 py-2.5"><span className="sr-only">Open</span></th>}
+              {!compact && (
+                <th scope="col" className="w-8 py-2.5">
+                  <span className="sr-only">Open asset page</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -152,7 +156,7 @@ export function MarketTable({
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
         <span>
-          {mode === 'live' ? 'Live · CoinGecko · 30s cache' : 'Illustrative sample · set COINGECKO_API_KEY for live data'}
+          {mode === 'live' ? 'Live · CoinGecko · 30–60s cache' : 'CoinGecko unreachable · illustrative sample'}
         </span>
         <span>Prices in USD</span>
       </div>

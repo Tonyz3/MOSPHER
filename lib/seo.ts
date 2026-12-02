@@ -24,7 +24,9 @@ export const buildMetadata = ({
   const url = `${site.url}${path}`;
 
   return {
-    title: fullTitle,
+    // Plain titles pick up the root template (`%s — MOSPHER`). The untitled
+    // homepage must opt out so the name is not appended twice.
+    title: title ?? { absolute: fullTitle },
     description,
     alternates: { canonical: url },
     robots: noIndex ? { index: false, follow: false } : undefined,

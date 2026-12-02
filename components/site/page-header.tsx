@@ -18,7 +18,7 @@ export function PageHeader({
   return (
     <header className="relative overflow-hidden border-b border-line">
       <div className="pointer-events-none absolute inset-0 grid-overlay opacity-30" aria-hidden="true" />
-      <div className="pointer-events-none absolute -right-32 -top-40 h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(circle,rgba(255,74,28,0.09),transparent_65%)]" aria-hidden="true" />
+      <div className="pointer-events-none absolute -right-32 -top-40 h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(circle,rgba(29,63,191,0.07),transparent_65%)]" aria-hidden="true" />
 
       <div className="shell relative py-12 lg:py-16">
         <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">

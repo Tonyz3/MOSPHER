@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 import { stories } from '@/lib/content/stories';
 import { ASSET_META } from '@/lib/content/assets';
 import { site } from '@/lib/content/site';
+import { topics } from '@/lib/content/topics';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
@@ -31,6 +32,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: new Date(story.publishedAt),
       changeFrequency: 'weekly' as const,
       priority: 0.8,
+    })),
+    ...topics.map((topic) => ({
+      url: `${site.url}/topic/${topic.slug}`,
+      lastModified: now,
+      changeFrequency: 'daily' as const,
+      priority: 0.7,
     })),
     ...ASSET_META.map((asset) => ({
       url: `${site.url}/markets/${asset.symbol.toLowerCase()}`,

@@ -28,16 +28,16 @@ const roadmap = [
     body: 'Supabase authentication, publication CRUD, verification workflow and the editor review queue.',
   },
   {
-    status: 'Next',
-    tone: 'text-muted border-line',
+    status: 'In build',
+    tone: 'text-signal border-signal/40',
     title: 'On-chain payouts',
-    body: 'Verified Solana payment receipts, revenue splits and public payout records for creators.',
+    body: 'Verified Solana payment receipts, revenue splits and public payout records. Not live yet; no payment is claimed until it settles.',
   },
   {
-    status: 'Later',
-    tone: 'text-muted border-line',
+    status: 'Shipped',
+    tone: 'text-up border-up/40',
     title: 'Token discovery',
-    body: 'Asset discovery with safeguards, and only after the reporting and verification layers are solid.',
+    body: 'A read-only Solana watchlist with contract addresses, liquidity and venue data from DexScreener. Reputation is not derived from token popularity.',
   },
 ];
 

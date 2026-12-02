@@ -38,20 +38,20 @@ export function PriceChart({ asset }: { asset: MarketAsset }) {
           );
         })}
 
-        <path d={area} fill={positive ? '#43d69a' : '#ff6f61'} opacity="0.08" />
-        <path d={line} fill="none" stroke={positive ? '#43d69a' : '#ff6f61'} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d={area} fill={positive ? '#0e7350' : '#b02a23'} opacity="0.08" />
+        <path d={line} fill="none" stroke={positive ? '#0e7350' : '#b02a23'} strokeWidth="1.8" strokeLinejoin="round" />
         <line
           x1={last[0]}
           y1={last[1]}
           x2={width}
           y2={last[1]}
-          stroke={positive ? '#43d69a' : '#ff6f61'}
+          stroke={positive ? '#0e7350' : '#b02a23'}
           strokeWidth="1"
           strokeDasharray="3 4"
           opacity="0.5"
         />
-        <circle cx={last[0]} cy={last[1]} r="3.4" fill={positive ? '#43d69a' : '#ff6f61'} />
-        <circle cx={last[0]} cy={last[1]} r="7" fill={positive ? '#43d69a' : '#ff6f61'} opacity="0.18" />
+        <circle cx={last[0]} cy={last[1]} r="3.4" fill={positive ? '#0e7350' : '#b02a23'} />
+        <circle cx={last[0]} cy={last[1]} r="7" fill={positive ? '#0e7350' : '#b02a23'} opacity="0.18" />
 
         {['7d', '6d', '5d', '4d', '3d', '2d', '1d', 'Now'].map((label, index, list) => (
           <text

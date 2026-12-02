@@ -20,7 +20,7 @@ export const plans: Plan[] = [
   {
     id: 'pro',
     name: 'Pro',
-    summary: 'For people who need to know before the headline. Real-time context, alerts and the full archive.',
+    summary: 'For people who need to know before the headline. Live context, alerts and the full archive.',
     monthly: 18,
     annual: 180,
     cta: 'Start 14-day trial',
@@ -29,7 +29,7 @@ export const plans: Plan[] = [
     features: [
       'Everything in Reader',
       'Unlimited watchlists and price alerts',
-      'Real-time market snapshot',
+      'Live market snapshot (30–60s refresh)',
       'Full archive with source trails',
       'On-chain dashboards and event alerts',
       'Ad-free reading and exportable notes',
@@ -38,7 +38,7 @@ export const plans: Plan[] = [
   {
     id: 'newsroom',
     name: 'Newsroom',
-    summary: 'Publishing infrastructure for teams. Verification workflow, payouts and analytics in one place.',
+    summary: 'Publishing infrastructure for teams. Verification workflow, analytics and planned payouts in one place.',
     monthly: 149,
     annual: 1490,
     cta: 'Talk to us',
@@ -47,7 +47,7 @@ export const plans: Plan[] = [
       'Everything in Pro',
       '5 editor seats, unlimited contributors',
       'Verification and correction workflow',
-      'On-chain payouts with revenue splits',
+      'Planned: on-chain payouts with revenue splits',
       'Publication analytics and audience export',
       'Priority source verification',
     ],
@@ -68,17 +68,17 @@ export const faqs = [
   {
     question: 'What does the verification label mean?',
     answer:
-      'Each story carries one of four states: Confirmed, Developing, Unverified or Disputed. The label describes the factual record at publication, not the quality of the writing. Corrections are dated and preserved.',
+      'Each story carries one of five states: Unverified, Verified, Disputed, Corrected or Retracted. The label describes the factual record at publication, not the quality of the writing. Corrections are dated and preserved.',
   },
   {
     question: 'How is market data sourced?',
     answer:
-      'Market prices come from CoinGecko through a server-side route; the API key never reaches the browser. When no key is configured, the interface labels its illustrative data as a sample rather than presenting it as live.',
+      'Market prices come from CoinGecko through a server-side route, cached for 30–60 seconds; any credential stays on the server. If the API is unreachable, the interface labels its illustrative values as a sample rather than presenting them as live.',
   },
   {
     question: 'Can I publish my own research?',
     answer:
-      'Yes. Independent researchers and desks can publish through Creator Studio. Pro and Newsroom plans include the verification workflow, payouts and analytics needed to run a publication.',
+      'Yes. Independent researchers and desks can publish through Creator Studio. Newsroom includes the verification workflow and analytics; Solana payout rails are in build and will be labelled until they are live.',
   },
   {
     question: 'What chains do you support?',

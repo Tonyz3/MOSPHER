@@ -14,7 +14,7 @@ export function SignalOrb({ assets }: { assets: MarketAsset[] }) {
 
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[410px]">
-      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_center,rgba(255,74,28,0.14),transparent_62%)]" />
+      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_center,rgba(29,63,191,0.10),transparent_62%)]" />
 
       <div className="absolute inset-[4%] rounded-full border border-line" />
       <div className="absolute inset-[14%] rounded-full border border-line" />

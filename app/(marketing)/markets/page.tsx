@@ -19,9 +19,7 @@ export const metadata = buildMetadata({
 
 export default async function MarketsPage() {
   const snapshot = await getMarketSnapshot();
-  const { assets, mode, updatedAt } = snapshot;
-  const totalCap = assets.reduce((sum, asset) => sum + asset.marketCap, 0);
-  const totalVolume = assets.reduce((sum, asset) => sum + asset.volume24h, 0);
+  const { assets, mode, updatedAt, global } = snapshot;
   const sorted = [...assets].sort((a, b) => b.change24h - a.change24h);
   const movers = [sorted[0], sorted[sorted.length - 1]];
 
@@ -41,9 +39,15 @@ export default async function MarketsPage() {
         aside={
           <dl className="grid grid-cols-2 gap-x-8 gap-y-4 border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0">
             {[
-              { term: 'Tracked cap', value: `$${formatCompact(totalCap)}` },
-              { term: '24h volume', value: `$${formatCompact(totalVolume)}` },
-              { term: 'Assets', value: String(assets.length).padStart(2, '0') },
+              {
+                term: global.source === 'coingecko' ? 'Global cap' : 'Tracked cap',
+                value: `$${formatCompact(global.totalMarketCap)}`,
+              },
+              {
+                term: '24h volume',
+                value: `$${formatCompact(global.totalVolume)}`,
+              },
+              { term: 'BTC dominance', value: `${global.btcDominance.toFixed(1)}%` },
               { term: 'Updated', value: formatDateTime(updatedAt) },
             ].map((stat) => (
               <div key={stat.term} className={stat.term === 'Updated' ? 'col-span-2' : ''}>
@@ -67,7 +71,7 @@ export default async function MarketsPage() {
               }`}
             >
               <span className={`h-1 w-1 rounded-full ${mode === 'live' ? 'bg-up' : 'bg-faint'}`} />
-              {mode === 'live' ? 'Live · CoinGecko' : 'Sample · no API key'}
+              {mode === 'live' ? 'Live · CoinGecko' : 'Sample · CoinGecko unreachable'}
             </span>
           </div>
           <div className="px-4 pb-4 pt-2">
@@ -133,9 +137,14 @@ export default async function MarketsPage() {
             <div className="border border-line bg-panel/30 p-4">
               <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-signal">Methodology</h2>
               <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-                Prices are pulled server-side from CoinGecko and cached for 30 seconds. When no API
-                key is configured, the page labels its illustrative values as a sample — it never
+                Prices are pulled server-side from CoinGecko and cached for 30–60 seconds. If the
+                API is unreachable, the page labels its illustrative values as a sample — it never
                 presents them as live.
+              </p>
+              <p className="mt-3 border-t border-line pt-3 text-[11px] leading-relaxed text-muted">
+                {global.source === 'coingecko'
+                  ? 'Capitalisation, volume and dominance are market-wide figures from CoinGecko /global.'
+                  : 'Capitalisation, volume and dominance currently cover only the assets MOSPHER tracks. They are labelled tracked, never global.'}
               </p>
               <p className="mt-3 border-t border-line pt-3 text-[11px] leading-relaxed text-muted">
                 Assets are tracked because our reporting touches them, not because of any commercial

@@ -5,6 +5,7 @@ import { site } from '@/lib/content/site';
 
 const columns = [
   { title: 'Read', links: site.footer.read },
+  { title: 'Desks', links: site.footer.desks },
   { title: 'Company', links: site.footer.company },
   { title: 'Account', links: site.footer.account },
   { title: 'Legal', links: site.footer.legal },
@@ -18,15 +19,13 @@ export function SiteFooter() {
           <div className="lg:col-span-5">
             <Logo size="lg" />
             <p className="mt-6 max-w-sm font-display text-[clamp(1.5rem,2.6vw,1.9rem)] leading-[1.15] text-paper">
-              Independent reporting.
+              Intelligence moves markets.
               <br />
-              <span className="italic text-signal">Market context.</span>
-              <br />
-              One verifiable record.
+              <span className="italic text-signal">So does a correction.</span>
             </p>
             <p className="mt-4 max-w-xs text-[12px] leading-relaxed text-muted">
-              A Solana-native publication for readers who want the story, the numbers and the source
-              trail in the same place.
+              An independent crypto publication for readers who want the story, the numbers and the
+              source trail in the same place.
             </p>
           </div>
 
@@ -37,7 +36,7 @@ export function SiteFooter() {
 
         <div className="hairline my-12" />
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-3 lg:grid-cols-5">
           {columns.map((column) => (
             <nav key={column.title} aria-label={column.title}>
               <h3 className="font-mono text-[10px] uppercase tracking-[0.18em] text-faint">

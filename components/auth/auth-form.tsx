@@ -156,12 +156,12 @@ export function AuthForm({ mode, context }: { mode: Mode; context?: string }) {
 
         {mode === 'login' ? (
           <label className="flex items-center gap-2 text-[11px] text-muted">
-            <input type="checkbox" className="h-3.5 w-3.5 accent-[#ff4a1c]" defaultChecked />
+            <input type="checkbox" className="h-3.5 w-3.5 accent-[#1d3fbf]" defaultChecked />
             Keep me signed in on this device
           </label>
         ) : (
           <label className="flex items-start gap-2 text-[11px] leading-relaxed text-muted">
-            <input type="checkbox" required className="mt-0.5 h-3.5 w-3.5 accent-[#ff4a1c]" />
+            <input type="checkbox" required className="mt-0.5 h-3.5 w-3.5 accent-[#1d3fbf]" />
             <span>
               I agree to the{' '}
               <Link href="/legal/terms" className="text-paper underline decoration-signal underline-offset-2">

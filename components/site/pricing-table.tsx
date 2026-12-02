@@ -53,13 +53,13 @@ function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
       id={plan.id}
       className={`relative flex flex-col border p-6 transition-colors ${
         plan.featured
-          ? 'border-signal/50 bg-[linear-gradient(160deg,rgba(255,74,28,0.08),transparent_55%)]'
+          ? 'border-signal/50 bg-[linear-gradient(160deg,rgba(29,63,191,0.06),transparent_55%)]'
           : 'border-line bg-panel/40 hover:border-line-strong'
       }`}
     >
       {plan.featured && (
         <span className="absolute -top-3 left-6 bg-signal px-2 py-1 font-mono text-[8px] uppercase tracking-[0.16em] text-ink">
-          Most read
+          Most popular
         </span>
       )}
       <div className="flex items-baseline justify-between">

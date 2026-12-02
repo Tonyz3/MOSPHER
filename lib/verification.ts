@@ -2,33 +2,47 @@ import type { Verification } from '@/lib/types';
 
 export const verificationMeta: Record<
   Verification,
-  { label: string; short: string; description: string; tone: 'confirmed' | 'developing' | 'unverified' | 'disputed' }
+  {
+    label: string;
+    short: string;
+    description: string;
+    tone: Verification;
+  }
 > = {
-  confirmed: {
-    label: 'Confirmed',
-    short: 'Confirmed',
-    description: 'The central factual claims have been checked against at least two independent sources.',
-    tone: 'confirmed',
-  },
-  developing: {
-    label: 'Developing',
-    short: 'Developing',
+  verified: {
+    label: 'Verified',
+    short: 'Verified',
     description:
-      'Reporting is ongoing. Some claims are confirmed, others are still being checked. The story will be updated.',
-    tone: 'developing',
+      'The central factual claims have been checked against at least two independent sources and the supporting record is attached.',
+    tone: 'verified',
   },
   unverified: {
     label: 'Unverified',
     short: 'Unverified',
     description:
-      'A single source or an unconfirmed claim. Presented as a question, not a conclusion.',
+      'A single source or a claim that could not be independently checked. Presented as a question, not a conclusion.',
     tone: 'unverified',
   },
   disputed: {
     label: 'Disputed',
     short: 'Disputed',
-    description: 'A credible party disputes a material claim. Both positions are documented in the story.',
+    description:
+      'A credible party disputes a material claim. Both positions are documented in the story and the source trail.',
     tone: 'disputed',
+  },
+  corrected: {
+    label: 'Corrected',
+    short: 'Corrected',
+    description:
+      'A material error was found after publication. The original wording is preserved and the correction is dated in the record.',
+    tone: 'corrected',
+  },
+  retracted: {
+    label: 'Retracted',
+    short: 'Retracted',
+    description:
+      'The story is withdrawn because its central claim could not be supported. The reason and the original record remain public.',
+    tone: 'retracted',
   },
 };
 

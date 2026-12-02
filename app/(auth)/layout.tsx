@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1fr]">
       <aside className="relative hidden overflow-hidden border-r border-line lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute inset-0 grid-overlay opacity-50" aria-hidden="true" />
-        <div className="pointer-events-none absolute -left-40 top-1/3 h-[36rem] w-[36rem] rounded-full bg-[radial-gradient(circle,rgba(255,74,28,0.14),transparent_62%)]" aria-hidden="true" />
+        <div className="pointer-events-none absolute -left-40 top-1/3 h-[36rem] w-[36rem] rounded-full bg-[radial-gradient(circle,rgba(29,63,191,0.10),transparent_62%)]" aria-hidden="true" />
 
         <div className="relative p-8">
           <Logo size="md" />

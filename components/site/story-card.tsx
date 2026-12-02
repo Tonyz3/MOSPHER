@@ -129,11 +129,11 @@ export function StoryMini({ story }: { story: Story }) {
         </span>
         <span className="font-mono text-[9px] text-faint">{formatRelative(story.publishedAt)}</span>
       </div>
-      <h4 className="mt-1.5 font-display text-[1.15rem] leading-snug text-paper group-hover:text-signal">
+      <h3 className="mt-1.5 font-display text-[1.15rem] leading-snug text-paper group-hover:text-signal">
         <Link href={`/news/${story.slug}`} className="after:absolute after:inset-0">
           {story.title}
         </Link>
-      </h4>
+      </h3>
       <div className="mt-2 flex items-center justify-between">
         <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
           {story.author.name}

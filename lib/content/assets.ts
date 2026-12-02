@@ -2,7 +2,7 @@ export interface AssetMeta {
   id: string;
   symbol: string;
   name: string;
-  chain: 'bitcoin' | 'ethereum' | 'solana' | 'multi';
+  chain: 'bitcoin' | 'ethereum' | 'solana' | 'bnb' | 'multi';
   contract?: string;
   about: string;
   /** Illustrative values used only when no CoinGecko key is configured. */
@@ -50,6 +50,18 @@ export const ASSET_META: AssetMeta[] = [
     sampleVolume: 5_640_000_000,
   },
   {
+    id: 'binancecoin',
+    symbol: 'BNB',
+    name: 'BNB',
+    chain: 'bnb',
+    about:
+      'The exchange-linked chain and its native asset. Tracked as a read on offshore venue liquidity and retail risk appetite.',
+    samplePrice: 684.2,
+    sampleChange: 0.64,
+    sampleCap: 99_600_000_000,
+    sampleVolume: 1_910_000_000,
+  },
+  {
     id: 'dogecoin',
     symbol: 'DOGE',
     name: 'Dogecoin',
@@ -86,6 +98,19 @@ export const ASSET_META: AssetMeta[] = [
     sampleChange: 6.12,
     sampleCap: 1_180_000_000,
     sampleVolume: 96_400_000,
+  },
+  {
+    id: 'chainlink',
+    symbol: 'LINK',
+    name: 'Chainlink',
+    chain: 'multi',
+    contract: '0x514910771af9ca656af840dff83e8264ecf986ca',
+    about:
+      'Oracle infrastructure across chains. Included as a read on the data layer that prices the rest of the market.',
+    samplePrice: 17.86,
+    sampleChange: -1.12,
+    sampleCap: 11_200_000_000,
+    sampleVolume: 612_000_000,
   },
 ];
 

@@ -56,9 +56,9 @@ const traffic = [
 ];
 
 const payouts = [
-  { date: '2026-11-28', amount: '4.80 SOL', status: 'Settled', hash: '4xRk…9pQe' },
-  { date: '2026-11-21', amount: '3.95 SOL', status: 'Settled', hash: '7mHb…2fLs' },
-  { date: '2026-11-14', amount: '3.65 SOL', status: 'Settled', hash: '9dSw…5tVn' },
+  { date: '2026-11-28', amount: '4.80 SOL', status: 'Example', hash: '4xRk…9pQe' },
+  { date: '2026-11-21', amount: '3.95 SOL', status: 'Example', hash: '7mHb…2fLs' },
+  { date: '2026-11-14', amount: '3.65 SOL', status: 'Example', hash: '9dSw…5tVn' },
 ];
 
 export default function StudioPage() {
@@ -77,7 +77,7 @@ export default function StudioPage() {
             Good evening, Ada.
           </h1>
           <p className="mt-2 text-[12.5px] text-muted">
-            Three drafts open, one waiting on source review, and a payout settling Friday.
+            Three drafts open, one waiting on source review. Payout figures are illustrative.
           </p>
         </div>
         <Button href="/studio/new" variant="signal">
@@ -264,7 +264,9 @@ export default function StudioPage() {
         <section id="payouts" className="scroll-mt-20 border border-line">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-paper">Payouts</h2>
-            <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-up">On-chain</span>
+            <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
+              Illustrative
+            </span>
           </div>
           <div className="flex items-end justify-between gap-4 border-b border-line px-4 py-4">
             <div>
@@ -285,15 +287,20 @@ export default function StudioPage() {
                 </div>
                 <div className="text-right">
                   <p className="tnum font-mono text-[10px] text-paper">{payout.amount}</p>
-                  <p className="font-mono text-[8px] uppercase tracking-[0.1em] text-up">{payout.status}</p>
+                  <p className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+                    {payout.status}
+                  </p>
                 </div>
               </li>
             ))}
           </ul>
-          <div className="border-t border-line px-4 py-2.5">
-            <Link href="/standards" className="inline-flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint hover:text-signal">
-              How payouts are verified <ArrowUpRight size={10} />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
+            <Link href="/creators" className="inline-flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint hover:text-signal">
+              Creator payout terms <ArrowUpRight size={10} />
             </Link>
+            <span className="font-mono text-[8px] uppercase tracking-[0.08em] text-faint">
+              No payment has settled
+            </span>
           </div>
         </section>
       </div>

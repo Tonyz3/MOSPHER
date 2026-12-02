@@ -7,9 +7,9 @@ type LogoProps = {
 };
 
 const sizes = {
-  sm: { mark: 'h-6 w-6', text: 'text-[12px] tracking-[0.24em]', gap: 'gap-2' },
-  md: { mark: 'h-7 w-7', text: 'text-[14px] tracking-[0.26em]', gap: 'gap-2.5' },
-  lg: { mark: 'h-10 w-10', text: 'text-[18px] tracking-[0.3em]', gap: 'gap-3.5' },
+  sm: { mark: 'h-6 w-6', text: 'text-[13px] tracking-[0.16em]', gap: 'gap-2' },
+  md: { mark: 'h-7 w-7', text: 'text-[16px] tracking-[0.18em]', gap: 'gap-2.5' },
+  lg: { mark: 'h-9 w-9', text: 'text-[clamp(1.25rem,2.2vw,1.6rem)] tracking-[0.2em]', gap: 'gap-3' },
 };
 
 export function LogoMark({ className = 'h-7 w-7' }: { className?: string }) {
@@ -49,7 +49,7 @@ export function Logo({ className = '', markOnly = false, size = 'md' }: LogoProp
     >
       <LogoMark className={`${scale.mark} transition-transform duration-500 group-hover:rotate-[18deg]`} />
       {!markOnly && (
-        <span className={`font-sans font-semibold uppercase leading-none ${scale.text}`}>
+        <span className={`font-display font-semibold uppercase leading-none ${scale.text}`}>
           Mospher
         </span>
       )}

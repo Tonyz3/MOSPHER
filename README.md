@@ -1,10 +1,10 @@
 # MOSPHER
 
-**Where news meets markets.** A Solana-native crypto publication and market-intelligence platform.
+**Intelligence moves markets.** A Solana-native crypto news, financial-intelligence and on-chain discovery platform.
 
 MOSPHER connects independent reporting to the assets, events and on-chain records behind it. A story is not an isolated article: it carries a verification state, a source trail and links to the market context it describes.
 
-This repository contains the complete frontend and homepage for the first milestone, rebranded from the original starter identity.
+This repository contains the complete frontend, light editorial system and intelligence homepage, rebranded from the original starter identity.
 
 ---
 
@@ -13,7 +13,7 @@ This repository contains the complete frontend and homepage for the first milest
 - **A full editorial frontend** — homepage, the wire, article pages, markets, asset detail pages, event tracker, creator programme, membership, about, standards, contact and legal pages.
 - **Creator Studio** — a working dashboard shell and a functional draft editor with a publish checklist, preview mode and local autosave.
 - **A real design system** — self-hosted type, tokens, components, motion and responsive layouts, built for the brand rather than borrowed from a template.
-- **Server-side market data** — CoinGecko through `/api/markets`, cached for 30 seconds, with an explicitly labelled sample mode when no API key is configured.
+- **Server-side market data** — keyless CoinGecko through `/api/markets`, cached for 30–60 seconds, with global aggregates, Alternative.me sentiment and a desk-curated DexScreener watchlist. Every source and live/sample state is labelled.
 - **Search** — a keyboard-first command palette (`⌘K` / `/`) across stories, events, assets and pages.
 - **SEO and syndication** — per-page metadata, JSON-LD for articles, sitemap, robots and a working RSS feed.
 
@@ -31,7 +31,7 @@ npm run dev
 
 Open <http://localhost:3000>.
 
-Without `COINGECKO_API_KEY` the market surfaces render illustrative values and mark them **Sample**. They are never presented as live prices.
+Without `COINGECKO_API_KEY` the public CoinGecko endpoints are still used. If CoinGecko is unreachable, market surfaces render illustrative values and mark them **Sample**; they are never presented as live prices. Sentiment and token discovery fall back to explicit “unreachable” or “fixture” labels.
 
 ## Environment
 
@@ -58,11 +58,12 @@ Without `COINGECKO_API_KEY` the market surfaces render illustrative values and m
 
 | Route | Description |
 | --- | --- |
-| `/` | Homepage: hero pulse, the wire, market snapshot, signal chain, events, studio, standards, pricing, FAQ |
+| `/` | Homepage: lead story, latest rail, dark market intelligence, events, token discovery, creators, standards |
 | `/news` | Filterable story archive |
 | `/news/[slug]` | Article with source trail, verification state, linked assets and event |
 | `/markets` | Full market snapshot, movers and coverage index |
 | `/markets/[symbol]` | Asset page: chart, stats, linked reporting and events |
+| `/topic/[slug]` | Seven desk pages: Bitcoin, Ethereum, Solana, DeFi, Technology, Regulation, Analysis |
 | `/events` | Dated event tracker |
 | `/creators` | Creator programme |
 | `/pricing` | Membership plans and comparison |
@@ -86,11 +87,13 @@ app/
 components/
   brand/ ui/ site/ home/ markets/ news/ studio/ auth/
 lib/
-  content/          Typed editorial content and site configuration
+  content/          Typed editorial content, topic desks and creator profiles
   markets.ts        Snapshot builder: live CoinGecko or labelled sample
+  sentiment.ts      Alternative.me Fear & Greed, server-side
+  dexscreener.ts    Curated Solana token watchlist, server-side
   types.ts          Shared domain types
 supabase/schema.sql Initial relational model (not yet connected)
-public/fonts/       Self-hosted Instrument Serif, Instrument Sans, JetBrains Mono
+public/fonts/       Self-hosted Newsreader, Instrument Sans, JetBrains Mono
 scripts/            Font fetch + brand guard
 ```
 
@@ -101,8 +104,9 @@ scripts/            Font fetch + brand guard
 - Existing token association is supported; token creation is optional, later, and never required for coverage.
 - Verification is separate from token activity and market performance.
 - Sponsored placement must be labelled and is excluded from the wire.
-- Sample market values are never presented as live data.
-- Corrections are dated and preserved.
+- Sample and fixture market values are never presented as live data.
+- Verification has five states: Unverified, Verified, Disputed, Corrected and Retracted.
+- Corrections and retractions are dated and preserved.
 
 ## Documentation
 
@@ -113,4 +117,4 @@ scripts/            Font fetch + brand guard
 
 ## Status
 
-Milestone 1 (frontend + homepage) is implemented. Authentication, persistence and on-chain payouts are **not** connected; the UI states this explicitly where relevant. See `DEVELOPMENT_STATUS.md` for the verified build state.
+Milestone 2 (light editorial system + full homepage) is implemented. Authentication, persistence, billing and on-chain payouts are **not** connected; every affected surface states this explicitly. See `DEVELOPMENT_STATUS.md` for the verified build state.

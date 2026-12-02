@@ -20,7 +20,7 @@ export default function NotFound() {
 
       <main className="relative flex flex-1 items-center overflow-hidden">
         <div className="pointer-events-none absolute inset-0 grid-overlay opacity-30" aria-hidden="true" />
-        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[36rem] w-[36rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,74,28,0.12),transparent_62%)]" aria-hidden="true" />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[36rem] w-[36rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(29,63,191,0.09),transparent_62%)]" aria-hidden="true" />
 
         <div className="shell relative grid w-full gap-10 py-16 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>

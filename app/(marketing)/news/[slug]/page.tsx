@@ -91,7 +91,7 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
     headline: story.title,
     description: story.dek,
     datePublished: story.publishedAt,
-    dateModified: story.publishedAt,
+    dateModified: story.updatedAt ?? story.publishedAt,
     author: { '@type': 'Person', name: story.author.name },
     publisher: { '@type': 'Organization', name: site.name, url: site.url },
     mainEntityOfPage: shareUrl,
@@ -131,6 +131,12 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
                   <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
                     {story.readMinutes} min read
                   </span>
+                  {story.developing && (
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-signal">
+                      <span className="h-1 w-1 animate-blink rounded-full bg-signal" />
+                      Developing
+                    </span>
+                  )}
                 </div>
 
                 <h1 className="mt-4 font-display text-[clamp(2.2rem,5.2vw,4rem)] leading-[0.98] tracking-[-0.02em] text-paper">
@@ -166,6 +172,17 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
 
         <div className="shell grid gap-12 py-10 lg:grid-cols-[minmax(0,1fr)_310px] lg:py-14">
           <div className="min-w-0">
+            {story.retraction && (
+              <div className="mb-6 border border-down/45 bg-down/5 px-4 py-3.5">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-down">
+                  Retracted {formatDate(story.retraction.date)}
+                </p>
+                <p className="mt-1.5 text-[12.5px] leading-relaxed text-paper-dim">
+                  {story.retraction.reason}
+                </p>
+              </div>
+            )}
+
             <StoryVisual
               slug={story.slug}
               category={story.category}
@@ -177,6 +194,44 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
                 <Block key={`${block.type}-${index}`} block={block} />
               ))}
             </div>
+
+            {story.corrections && story.corrections.length > 0 && (
+              <section
+                aria-labelledby="corrections-heading"
+                className="mx-auto mt-12 max-w-[68ch] border border-signal/30 bg-signal-soft/40 px-4 py-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h2
+                    id="corrections-heading"
+                    className="font-mono text-[10px] uppercase tracking-[0.16em] text-signal"
+                  >
+                    Correction history
+                  </h2>
+                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
+                    {story.corrections.length} {story.corrections.length === 1 ? 'entry' : 'entries'}
+                  </span>
+                </div>
+                <ol className="mt-3 divide-y divide-signal/20 border-t border-signal/20">
+                  {story.corrections.map((correction) => (
+                    <li key={correction.date} className="py-3">
+                      <time
+                        dateTime={correction.date}
+                        className="font-mono text-[9px] uppercase tracking-[0.12em] text-signal"
+                      >
+                        {formatDateTime(correction.date)}
+                      </time>
+                      <p className="mt-1 text-[12.5px] leading-relaxed text-paper-dim">
+                        {correction.note}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-2 font-mono text-[8px] uppercase leading-relaxed tracking-[0.1em] text-faint">
+                  Original wording is preserved in the publication record. The correction log is
+                  permanent.
+                </p>
+              </section>
+            )}
 
             <section aria-labelledby="sources-heading" className="mx-auto mt-12 max-w-[68ch] border-t border-line pt-6">
               <div className="flex items-center justify-between">

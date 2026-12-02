@@ -4,18 +4,18 @@
  * MOSPHER type system — self-hosted, see scripts/fetch-fonts.mjs
  * ------------------------------------------------------------------ */
 @font-face {
-  font-family: 'Instrument Serif';
+  font-family: 'Newsreader';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 700;
   font-display: swap;
-  src: url('/fonts/instrument-serif-400-normal.woff2') format('woff2');
+  src: url('/fonts/newsreader-var.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Instrument Serif';
+  font-family: 'Newsreader';
   font-style: italic;
-  font-weight: 400;
+  font-weight: 400 600;
   font-display: swap;
-  src: url('/fonts/instrument-serif-400-italic.woff2') format('woff2');
+  src: url('/fonts/newsreader-var-italic.woff2') format('woff2');
 }
 @font-face {
   font-family: 'Instrument Sans';
@@ -37,31 +37,37 @@
  * ------------------------------------------------------------------ */
 @theme {
   --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Instrument Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-display: 'Newsreader', Georgia, 'Iowan Old Style', 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  --color-ink: #060607;
-  --color-ink-raised: #0a0a0d;
-  --color-panel: #0f0f13;
-  --color-panel-2: #14141a;
-  --color-line: #212128;
-  --color-line-strong: #34343d;
-  --color-paper: #f4f1ea;
-  --color-paper-dim: #d5d0c5;
-  --color-muted: #948f86;
-  /* 4.9:1 on ink and ink-raised: small mono metadata must stay readable. */
-  --color-faint: #7f7c75;
+  /*
+   * Light editorial surface. The token names are historical (ink was the dark
+   * page, paper the light type); the values now describe a warm-paper page with
+   * near-black type. `.surface-dark` flips the same tokens for market panels.
+   */
+  --color-ink: #f7f4ed;
+  --color-ink-raised: #fcfaf5;
+  --color-panel: #f0ebe1;
+  --color-panel-2: #e7e1d5;
+  --color-line: #ddd6c8;
+  --color-line-strong: #b8b0a0;
+  --color-paper: #14151a;
+  --color-paper-dim: #34363d;
+  --color-muted: #5c5f67;
+  /* ≥5:1 on the warm page: 8–9px mono metadata must stay readable. */
+  --color-faint: #63666e;
 
-  --color-signal: #ff4a1c;
-  --color-signal-soft: #2a1109;
-  --color-up: #43d69a;
-  --color-down: #ff6f61;
+  /* Cobalt is the brand signal; up/down are reserved for market movement. */
+  --color-signal: #1d3fbf;
+  --color-signal-soft: #e8ebfa;
+  --color-up: #0e7350;
+  --color-down: #b02a23;
 
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 8px;
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
 
-  --animate-marquee: marquee 48s linear infinite;
+  --animate-marquee: marquee 54s linear infinite;
   --animate-orbit: orbit 26s linear infinite;
   --animate-orbit-slow: orbit 46s linear infinite reverse;
   --animate-breathe: breathe 7s ease-in-out infinite;
@@ -134,23 +140,53 @@
     overflow-x: hidden;
   }
 
+  /*
+   * A scoped dark surface for market intelligence, token analytics and the
+   * tape. Every colour utility inside it resolves to the dark values, so shared
+   * components can be reused without a second set of class names.
+   */
+  .surface-dark {
+    --color-ink: #0b0d11;
+    --color-ink-raised: #0f1217;
+    --color-panel: #14181f;
+    --color-panel-2: #1a1f27;
+    --color-line: #272d37;
+    --color-line-strong: #3b4350;
+    --color-paper: #f5f2ea;
+    --color-paper-dim: #d3cfc6;
+    --color-muted: #a7a49d;
+    --color-faint: #8d8a84;
+    --color-signal: #7f9bff;
+    --color-signal-soft: #151c33;
+    --color-up: #45d6a0;
+    --color-down: #ff7a6c;
+    color-scheme: dark;
+    background-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+
   ::selection {
     background: var(--color-signal);
-    color: #0a0a0a;
+    color: #f7f4ed;
   }
 
   :focus-visible {
     outline: 2px solid var(--color-signal);
     outline-offset: 3px;
-    border-radius: 2px;
+    border-radius: 1px;
   }
 
   h1,
   h2,
   h3,
   h4 {
-    font-weight: 400;
+    font-weight: 500;
     text-wrap: balance;
+  }
+
+  h1,
+  h2 {
+    letter-spacing: -0.015em;
   }
 
   p {
@@ -188,12 +224,12 @@
     background: var(--color-ink);
   }
   ::-webkit-scrollbar-thumb {
-    background: #2a2a33;
+    background: #c9c2b4;
     border: 3px solid var(--color-ink);
     border-radius: 8px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3a3a45;
+    background: #b1a998;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -248,9 +284,10 @@
 
   .display {
     font-family: var(--font-display);
-    font-weight: 400;
-    line-height: 0.94;
+    font-weight: 500;
+    line-height: 0.96;
     letter-spacing: -0.02em;
+    font-optical-sizing: auto;
   }
 
   .display em,
@@ -288,21 +325,21 @@
 
   .btn-primary {
     background: var(--color-paper);
-    color: #0a0a0a;
+    color: var(--color-ink);
   }
 
   .btn-primary:hover {
     background: var(--color-signal);
-    color: #0a0a0a;
+    color: #f7f4ed;
   }
 
   .btn-signal {
     background: var(--color-signal);
-    color: #0a0a0a;
+    color: #f7f4ed;
   }
 
   .btn-signal:hover {
-    background: #ff6a42;
+    background: color-mix(in srgb, var(--color-signal) 82%, #000);
   }
 
   .btn-outline {
@@ -313,7 +350,7 @@
 
   .btn-outline:hover {
     border-color: var(--color-paper);
-    background: rgba(244, 241, 234, 0.04);
+    background: color-mix(in srgb, var(--color-paper) 5%, transparent);
   }
 
   .btn-ghost {
@@ -354,7 +391,7 @@
   .chip[data-active='true'] {
     background: var(--color-paper);
     border-color: var(--color-paper);
-    color: #0a0a0a;
+    color: var(--color-ink);
   }
 
   .card {
@@ -447,13 +484,19 @@
 
   .grid-overlay {
     background-image:
-      linear-gradient(to right, rgba(244, 241, 234, 0.035) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(244, 241, 234, 0.035) 1px, transparent 1px);
+      linear-gradient(to right, rgba(20, 21, 26, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(20, 21, 26, 0.055) 1px, transparent 1px);
     background-size: 64px 64px;
   }
 
+  .surface-dark .grid-overlay {
+    background-image:
+      linear-gradient(to right, rgba(245, 242, 234, 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(245, 242, 234, 0.05) 1px, transparent 1px);
+  }
+
   .glow-signal {
-    box-shadow: 0 0 60px -12px rgba(255, 74, 28, 0.55);
+    box-shadow: 0 0 60px -18px rgba(29, 63, 191, 0.35);
   }
 
   .reveal {
@@ -478,9 +521,11 @@
 
   /* Long-form editorial body used by story, standards and legal pages. */
   .article-body {
-    font-size: 1.0625rem;
-    line-height: 1.75;
+    font-family: var(--font-display);
+    font-size: 1.1875rem;
+    line-height: 1.68;
     color: var(--color-paper-dim);
+    font-optical-sizing: auto;
   }
 
   .article-body > * + * {
@@ -488,9 +533,10 @@
   }
 
   .article-body h2 {
-    font-family: var(--font-display);
-    font-size: clamp(1.6rem, 3vw, 2.1rem);
-    line-height: 1.1;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+    line-height: 1.15;
     color: var(--color-paper);
     margin-top: 2.2em;
     letter-spacing: -0.01em;

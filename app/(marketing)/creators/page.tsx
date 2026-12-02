@@ -8,7 +8,7 @@ import { buildMetadata } from '@/lib/seo';
 export const metadata = buildMetadata({
   title: 'Creator programme',
   description:
-    'Publish independent crypto research with a verification workflow, on-chain payouts and audience data you own. Apply to the MOSPHER creator programme.',
+    'Publish independent crypto research with a verification workflow, transparent revenue terms and audience data you own. Apply to the MOSPHER creator programme.',
   path: '/creators',
 });
 
@@ -19,8 +19,8 @@ const benefits = [
     tag: '01',
   },
   {
-    title: 'Payouts that settle on-chain',
-    body: 'Revenue splits are agreed up front and settle automatically on Solana. Every payment has a verifiable receipt.',
+    title: 'Payouts with a public record',
+    body: 'Revenue splits are agreed before you publish. The Solana payout rail is in build; when it ships, every payment will carry a verifiable receipt.',
     tag: '02',
   },
   {
@@ -44,8 +44,8 @@ const steps = [
     body: 'Every story carries a state and a source trail. Our editors review developing and disputed claims.',
   },
   {
-    title: 'Get paid, on-chain',
-    body: 'Payouts settle on a schedule you choose. Receipts are public; the underlying subscriber data is not.',
+    title: 'Get paid on a schedule',
+    body: 'Payout dates are set in advance. On-chain settlement is in build; until it ships the studio tracks what is owed, and nothing is claimed as settled.',
   },
 ];
 
@@ -79,6 +79,18 @@ export default function CreatorsPage() {
         }
       />
 
+      <div className="border-b border-line bg-ink-raised/60">
+        <div className="shell flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3">
+          <span className="font-mono text-[8px] uppercase tracking-[0.16em] text-signal">
+            Build status
+          </span>
+          <p className="text-[11.5px] leading-relaxed text-muted">
+            Applications are open. On-chain payouts and the full publishing backend are in build —
+            the studio below is an illustrative workspace, not a live account.
+          </p>
+        </div>
+      </div>
+
       <section className="shell py-14 lg:py-20">
         <div className="grid gap-4 md:grid-cols-3">
           {benefits.map((benefit) => (
@@ -107,15 +119,15 @@ export default function CreatorsPage() {
               Everything a publication needs. <em className="italic text-signal">Nothing it doesn’t.</em>
             </h2>
             <p className="mt-4 max-w-md text-[13px] leading-relaxed text-muted">
-              Creator Studio is the same tool our own desk uses. It handles drafts, verification,
-              publication and payouts — and stays out of the way of the writing.
+              Creator Studio is the same tool our own desk uses. It handles drafts, verification and
+              publication, with payout reporting in build — and stays out of the way of the writing.
             </p>
             <ul className="mt-6 space-y-2.5">
               {[
                 'Source notes attached to every claim',
                 'Editor review before a developing story publishes',
                 'Public correction history on every article',
-                'Per-story revenue, subscriber and payout reporting',
+                'Per-story revenue, subscriber and planned payout reporting',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5 text-[12px] text-paper-dim">
                   <Check size={13} className="mt-0.5 shrink-0 text-signal" />

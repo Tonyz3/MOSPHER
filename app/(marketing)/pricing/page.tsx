@@ -8,19 +8,19 @@ import { buildMetadata } from '@/lib/seo';
 export const metadata = buildMetadata({
   title: 'Membership',
   description:
-    'Read the wire for free. MOSPHER Pro adds real-time data, alerts and the full source archive. Newsroom adds publishing, verification and on-chain payouts.',
+    'Read the wire for free. MOSPHER Pro adds live market data, alerts and the full source archive. Newsroom adds publishing, verification and planned on-chain payouts.',
   path: '/pricing',
 });
 
 const comparison = [
   { feature: 'Every published story', reader: true, pro: true, newsroom: true },
-  { feature: 'Market snapshot', reader: 'Delayed', pro: 'Real-time', newsroom: 'Real-time' },
+  { feature: 'Market snapshot', reader: 'Delayed', pro: '30–60s cache', newsroom: '30–60s cache' },
   { feature: 'Source archive & exports', reader: false, pro: true, newsroom: true },
   { feature: 'Watchlists', reader: '1 list', pro: 'Unlimited', newsroom: 'Unlimited' },
   { feature: 'Price & event alerts', reader: false, pro: true, newsroom: true },
   { feature: 'Creator publishing tools', reader: false, pro: true, newsroom: true },
   { feature: 'Verification workflow', reader: false, pro: false, newsroom: true },
-  { feature: 'On-chain payouts & splits', reader: false, pro: false, newsroom: true },
+  { feature: 'On-chain payouts & splits', reader: false, pro: false, newsroom: 'Planned' },
   { feature: 'Seats', reader: '1', pro: '1', newsroom: '5' },
   { feature: 'Publication analytics', reader: false, pro: 'Personal', newsroom: 'Team' },
   { feature: 'Priority support', reader: false, pro: false, newsroom: true },
@@ -45,12 +45,12 @@ const billingFaqs = [
   {
     question: 'Do you accept crypto payments?',
     answer:
-      'Subscriptions are card-first today. On-chain settlement is live for creator payouts, and self-serve crypto billing is on the roadmap.',
+      'Subscriptions are card-first today. Creator payout rails on Solana are in build, not live; self-serve crypto billing is on the roadmap.',
   },
   {
     question: 'What happens to my data if I leave?',
     answer:
-      'You can export reading notes, watchlists and publication records at any time. Creator earnings already settled on-chain remain yours.',
+      'You can export reading notes, watchlists and publication records at any time. Creator earnings are yours, and any settled on-chain receipt stays on the public record.',
   },
 ];
 
@@ -74,7 +74,7 @@ export default function PricingPage() {
             <em className="italic text-signal">Pay for depth.</em>
           </>
         }
-        description="The wire stays open. Membership buys faster data, the full source archive and the tools to publish and get paid for your own work."
+        description="The wire stays open. Membership is planned around deeper data, the full source archive and the tools to publish and get paid for your own work."
         aside={
           <div className="border border-line bg-panel/30 p-4 lg:min-w-[230px]">
             <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-signal">No paid coverage</p>
@@ -90,6 +90,10 @@ export default function PricingPage() {
         <PricingTable />
         <p className="mt-4 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
           Prices in USD · Annual billed yearly · Taxes may apply
+        </p>
+        <p className="mt-2 max-w-2xl text-[11.5px] leading-relaxed text-muted">
+          Billing is not live in this build. Plan entitlements describe the target product and no
+          charge is taken; account and payment flows are labelled while they are simulated.
         </p>
       </section>
 

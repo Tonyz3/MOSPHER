@@ -16,8 +16,8 @@ const sections = [
     id: 'verification',
     title: 'Verification states',
     body: [
-      'Every story carries one of four states: Confirmed, Developing, Unverified or Disputed. The state describes the factual record at publication — what has been checked, against how many independent sources, and what remains open. It is not a quality score and it is not permanent.',
-      'A story can move from Developing to Confirmed. It can also move backwards: if a source recants or new evidence contradicts a confirmed claim, the state changes to Disputed and the change is recorded in the corrections log.',
+      'Every story carries one of five states: Verified, Unverified, Disputed, Corrected or Retracted. The state describes the factual record at publication — what has been checked, against how many independent sources, and what remains open. It is not a quality score and it is not permanent.',
+      'A story can move from Unverified to Verified. It can also move backwards: if a source recants or new evidence contradicts a verified claim, the state changes to Disputed and the change is recorded in the corrections log. A story withdrawn because its central claim cannot be supported is marked Retracted, with the reason published.',
     ],
   },
   {
@@ -64,6 +64,12 @@ const sections = [
 
 const corrections = [
   {
+    date: '2026-12-02T07:30:00Z',
+    story: 'What the digital-asset disclosure draft actually says',
+    change:
+      'Corrected the description of the correction duty: it survived the second reading but was narrowed to material errors. Original wording preserved in the story record.',
+  },
+  {
     date: '2026-11-28T12:10:00Z',
     story: 'Liquidity, not narrative, is driving this cycle’s winners',
     change: 'Clarified that venue concentration figures refer to spot volume only.',
@@ -74,9 +80,10 @@ const corrections = [
     change: 'Corrected the number of venues whose governance archives were reviewed, from five to four.',
   },
   {
-    date: '2026-11-14T16:30:00Z',
+    date: '2026-12-01T21:10:00Z',
     story: 'What the digital-asset disclosure draft actually says',
-    change: 'Updated the description of the correction duty after the second reading; original wording preserved in the record.',
+    change:
+      'Clarified that the disclosure trigger applies to public distribution, not to the technology used to produce the content.',
   },
 ];
 
@@ -134,7 +141,7 @@ export default function StandardsPage() {
               Verification states
             </h2>
             <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-muted">
-              The four labels used across the wire. Hover any badge on a story to see its definition.
+              The five labels used across the wire. Hover any badge on a story to see its definition.
             </p>
             <div className="mt-6">
               <StandardsLadder />

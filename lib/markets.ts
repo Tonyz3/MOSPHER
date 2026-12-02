@@ -1,6 +1,6 @@
-import { getMarketData } from '@/lib/coingecko';
+import { getGlobalMarketData, getMarketData } from '@/lib/coingecko';
 import { ASSET_META } from '@/lib/content/assets';
-import type { MarketAsset, MarketSnapshot } from '@/lib/types';
+import type { MarketAsset, MarketGlobal, MarketSnapshot } from '@/lib/types';
 
 /** Deterministic PRNG so sample charts stay stable between server and client renders. */
 const mulberry32 = (seed: number) => () => {
@@ -39,17 +39,44 @@ export const sampleAssets = (): MarketAsset[] =>
     about: meta.about,
   }));
 
+/**
+ * A transparent aggregate over the assets we actually track. It is never
+ * labelled "global" in the UI; `source: "tracked"` keeps that distinction.
+ */
+export const deriveGlobal = (assets: MarketAsset[]): MarketGlobal => {
+  const totalMarketCap = assets.reduce((sum, asset) => sum + asset.marketCap, 0);
+  const totalVolume = assets.reduce((sum, asset) => sum + asset.volume24h, 0);
+  const btc = assets.find((asset) => asset.symbol === 'BTC')?.marketCap ?? 0;
+  const eth = assets.find((asset) => asset.symbol === 'ETH')?.marketCap ?? 0;
+  const weightedChange =
+    totalMarketCap > 0
+      ? assets.reduce((sum, asset) => sum + asset.change24h * asset.marketCap, 0) / totalMarketCap
+      : 0;
+
+  return {
+    totalMarketCap,
+    totalVolume,
+    btcDominance: totalMarketCap > 0 ? (btc / totalMarketCap) * 100 : 0,
+    ethDominance: totalMarketCap > 0 ? (eth / totalMarketCap) * 100 : 0,
+    marketCapChange24h: weightedChange,
+    source: 'tracked',
+  };
+};
+
 export const getMarketSnapshot = async (): Promise<MarketSnapshot> => {
+  const fallbackAssets = sampleAssets();
   const fallback: MarketSnapshot = {
-    assets: sampleAssets(),
+    assets: fallbackAssets,
     mode: 'sample',
     updatedAt: new Date().toISOString(),
+    global: deriveGlobal(fallbackAssets),
   };
 
-  if (!process.env.COINGECKO_API_KEY) return fallback;
-
   try {
-    const live = await getMarketData();
+    const [live, globalResponse] = await Promise.all([
+      getMarketData(),
+      getGlobalMarketData().catch(() => null),
+    ]);
     if (!Array.isArray(live) || live.length === 0) return fallback;
 
     const assets = ASSET_META.map((meta) => {
@@ -73,7 +100,18 @@ export const getMarketSnapshot = async (): Promise<MarketSnapshot> => {
       } satisfies MarketAsset;
     });
 
-    return { assets, mode: 'live', updatedAt: new Date().toISOString() };
+    const global: MarketGlobal = globalResponse
+      ? {
+          totalMarketCap: globalResponse.data.total_market_cap.usd,
+          totalVolume: globalResponse.data.total_volume.usd,
+          btcDominance: globalResponse.data.market_cap_percentage.btc,
+          ethDominance: globalResponse.data.market_cap_percentage.eth,
+          marketCapChange24h: globalResponse.data.market_cap_change_percentage_24h_usd ?? 0,
+          source: 'coingecko',
+        }
+      : deriveGlobal(assets);
+
+    return { assets, mode: 'live', updatedAt: new Date().toISOString(), global };
   } catch {
     return fallback;
   }
@@ -85,4 +123,10 @@ export const findAsset = async (symbol: string) => {
     snapshot,
     asset: snapshot.assets.find((entry) => entry.symbol.toLowerCase() === symbol.toLowerCase()),
   };
+};
+
+/** Seven-day move implied by the current series. Labelled as context, not a price target. */
+export const seriesChange = (series: number[]): number => {
+  if (series.length < 2 || series[0] === 0) return 0;
+  return ((series[series.length - 1] - series[0]) / series[0]) * 100;
 };

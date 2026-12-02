@@ -1,11 +1,21 @@
 export type Direction = 'up' | 'down' | 'flat';
 
-export type Verification = 'confirmed' | 'developing' | 'unverified' | 'disputed';
+/**
+ * The five states are deliberately editorial, not algorithmic. `corrected`
+ * always carries a dated correction record; `retracted` always carries a
+ * reason. AI may assist with comparison, but never sets a state on its own.
+ */
+export type Verification = 'verified' | 'unverified' | 'disputed' | 'corrected' | 'retracted';
 
 export type StoryCategory =
   | 'Markets'
+  | 'Bitcoin'
+  | 'Ethereum'
   | 'Solana'
+  | 'DeFi'
+  | 'Technology'
   | 'Regulation'
+  | 'Analysis'
   | 'On-chain'
   | 'Creators'
   | 'Infrastructure';
@@ -22,12 +32,23 @@ export interface Author {
   handle: string;
   role: string;
   initials: string;
+  beat?: string;
 }
 
 export interface Source {
   publisher: string;
   title: string;
   url?: string;
+}
+
+export interface Correction {
+  date: string;
+  note: string;
+}
+
+export interface Retraction {
+  date: string;
+  reason: string;
 }
 
 export interface Story {
@@ -37,12 +58,17 @@ export interface Story {
   category: StoryCategory;
   verification: Verification;
   publishedAt: string;
+  updatedAt?: string;
+  /** Reporting is still moving, independent of the verification state. */
+  developing?: boolean;
   readMinutes: number;
   author: Author;
   assets: string[];
   eventSlug?: string;
   featured?: boolean;
   sponsored?: boolean;
+  corrections?: Correction[];
+  retraction?: Retraction;
   blocks: StoryBlock[];
   sources: Source[];
 }
@@ -56,17 +82,60 @@ export interface MarketAsset {
   marketCap: number;
   volume24h: number;
   sparkline: number[];
-  chain: 'bitcoin' | 'ethereum' | 'solana' | 'multi';
+  chain: 'bitcoin' | 'ethereum' | 'solana' | 'bnb' | 'multi';
   contract?: string;
   about: string;
 }
 
 export type MarketMode = 'live' | 'sample';
 
+export interface MarketGlobal {
+  totalMarketCap: number;
+  totalVolume: number;
+  btcDominance: number;
+  ethDominance: number;
+  marketCapChange24h: number;
+  /** `tracked` means the figures cover only MOSPHER's tracked assets. */
+  source: 'coingecko' | 'tracked';
+}
+
 export interface MarketSnapshot {
   assets: MarketAsset[];
   mode: MarketMode;
   updatedAt: string;
+  global: MarketGlobal;
+}
+
+export interface Token {
+  address: string;
+  symbol: string;
+  name: string;
+  chain: string;
+  priceUsd: number;
+  marketCap: number | null;
+  fdv: number | null;
+  volume24h: number;
+  liquidityUsd: number;
+  change24h: number;
+  dex: string;
+  pairUrl: string;
+  /** Related MOSPHER coverage, if any. */
+  relatedStory?: {
+    slug: string;
+    title: string;
+  };
+  relatedEvent?: {
+    slug: string;
+    title: string;
+  };
+}
+
+export interface TokenSnapshot {
+  tokens: Token[];
+  mode: MarketMode;
+  source: 'DexScreener' | 'fixture';
+  updatedAt: string;
+  notice?: string;
 }
 
 export interface TimelineEntry {
@@ -97,4 +166,18 @@ export interface Plan {
   href: string;
   featured?: boolean;
   features: string[];
+}
+
+export interface CreatorProfile {
+  handle: string;
+  name: string;
+  role: string;
+  initials: string;
+  beat: string;
+  bio: string;
+  cadence: string;
+  verificationRate: number;
+  published: number;
+  sources: number;
+  latestSlug: string;
 }

@@ -3,14 +3,14 @@ import { Coins, FileText, LayoutDashboard, ShieldCheck } from 'lucide-react';
 export function StudioPreview() {
   return (
     <div className="relative">
-      <div className="absolute -inset-6 -z-10 bg-[radial-gradient(circle_at_70%_20%,rgba(255,74,28,0.12),transparent_60%)]" />
+      <div className="absolute -inset-6 -z-10 bg-[radial-gradient(circle_at_70%_20%,rgba(29,63,191,0.09),transparent_60%)]" />
       <div className="overflow-hidden border border-line bg-ink-raised shadow-[0_24px_80px_-40px_rgba(0,0,0,0.9)]">
         <div className="flex h-8 items-center gap-1.5 border-b border-line bg-panel/60 px-3">
           <span className="h-2 w-2 rounded-full bg-line-strong" />
           <span className="h-2 w-2 rounded-full bg-line-strong" />
           <span className="h-2 w-2 rounded-full bg-line-strong" />
           <span className="mx-auto font-mono text-[9px] tracking-[0.08em] text-faint">
-            studio.mospher.news
+            studio.mospher.news · preview
           </span>
         </div>
 
@@ -86,7 +86,9 @@ export function StudioPreview() {
                 <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">Next payout</p>
                 <p className="tnum mt-0.5 font-mono text-[11px] text-paper">12.40 SOL</p>
               </div>
-              <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-up">Verified on-chain</span>
+              <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+                Illustrative
+              </span>
             </div>
           </div>
         </div>

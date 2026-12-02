@@ -83,8 +83,8 @@ export default function NewsPage() {
           <div className="border border-line p-4">
             <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-signal">How we verify</p>
             <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-              Every report carries a state — confirmed, developing, unverified or disputed — plus the
-              sources behind it.
+              Every report carries a state — verified, unverified, disputed, corrected or retracted
+              — plus the sources behind it.
             </p>
             <Link href="/standards" className="link-underline mt-3 inline-flex items-center gap-1.5 text-[11px] text-paper">
               Editorial standards <ArrowUpRight size={12} className="text-signal" />
