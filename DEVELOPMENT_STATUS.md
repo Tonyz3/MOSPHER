@@ -233,6 +233,12 @@ Build output summary:
 10. **Event state is a separate vocabulary** from story verification
     (developing / confirmed / resolved / disputed). The events page explains
     this; do not collapse the two models.
+11. **npm audit reports 2 advisories** (1 high, 1 moderate) after the Supabase
+    install: Next 15.5.29 and the PostCSS copy bundled inside it. `npm audit fix
+    --force` resolves them only by upgrading to Next 16, a breaking major. The
+    PostCSS issue concerns attacker-controlled CSS input, which this app does not
+    process at runtime. Plan the Next 16 upgrade deliberately rather than forcing
+    it; do not run `npm audit fix --force` casually.
 
 ## 5. Where the next session should start
 

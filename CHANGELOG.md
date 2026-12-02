@@ -75,6 +75,9 @@ verification record.
   persistence across a server restart.
 - The Supabase adapter and migration are typechecked but **not** executed here:
   no Supabase project or env file exists in this workspace.
+- `npm audit` reports 2 advisories (1 high, 1 moderate) in Next 15.5.29 and its
+  bundled PostCSS; both are only fixed by the breaking Next 16 upgrade, so the
+  upgrade is left as planned work rather than forced here.
 
 ## Milestone 2 — 02 December 2026
 
