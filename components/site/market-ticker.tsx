@@ -1,9 +1,21 @@
 import { Delta } from '@/components/ui/delta';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatTime } from '@/lib/format';
 import type { MarketAsset, MarketMode } from '@/lib/types';
 
-export function MarketTicker({ assets, mode }: { assets: MarketAsset[]; mode: MarketMode }) {
+export function MarketTicker({
+  assets,
+  mode,
+  updatedAt,
+}: {
+  assets: MarketAsset[];
+  mode: MarketMode;
+  updatedAt?: string;
+}) {
   const items = [...assets, ...assets, ...assets];
+  const liveFreshness = updatedAt ? `Last updated ${formatTime(updatedAt)} UTC.` : undefined;
+  const sampleFreshness = updatedAt
+    ? `Sample generated ${formatTime(updatedAt)} UTC, not a price update.`
+    : undefined;
 
   return (
     <div className="flex h-9 items-stretch text-[10.5px]">
@@ -36,15 +48,22 @@ export function MarketTicker({ assets, mode }: { assets: MarketAsset[]; mode: Ma
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center border-l border-line/70 pl-3 pr-[clamp(1.15rem,4vw,3.5rem)]">
+      <div className="flex shrink-0 items-center gap-3 border-l border-line/70 pl-3 pr-[clamp(1.15rem,4vw,3.5rem)]">
+        {updatedAt ? (
+          <span className="hidden font-mono text-[8px] uppercase tracking-[0.12em] text-faint xl:inline">
+            {formatTime(updatedAt)} UTC
+          </span>
+        ) : null}
         <span
           className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 font-mono text-[8px] uppercase tracking-[0.14em] ${
             mode === 'live' ? 'border-up/35 text-up' : 'border-line text-faint'
           }`}
           title={
             mode === 'live'
-              ? 'Live prices from CoinGecko, cached for 30 seconds.'
-              : 'CoinGecko was unreachable. These values are illustrative, not live.'
+              ? `${liveFreshness ?? ''} Live prices from CoinGecko, cached for 30–60 seconds.`
+              : `CoinGecko was unreachable. These values are illustrative, not live. ${
+                  sampleFreshness ?? ''
+                }`
           }
         >
           <span className={`h-1 w-1 rounded-full ${mode === 'live' ? 'bg-up' : 'bg-faint'}`} />

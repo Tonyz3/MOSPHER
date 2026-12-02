@@ -112,6 +112,7 @@ export function MarketTable({
                       </span>
                       <span className="block font-mono text-[9px] tracking-[0.1em] text-faint">
                         {asset.symbol}
+                        {asset.rank ? ` · #${asset.rank}` : ''}
                       </span>
                     </span>
                   </Link>

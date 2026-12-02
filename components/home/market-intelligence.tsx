@@ -3,6 +3,7 @@ import { ArrowUpRight, Gauge } from 'lucide-react';
 import { Delta } from '@/components/ui/delta';
 import { Sparkline } from '@/components/ui/sparkline';
 import { formatCompact, formatCurrency, formatDateTime, formatPercent } from '@/lib/format';
+import { COINGECKO_URL } from '@/lib/markets';
 import type { MarketAsset, MarketGlobal, MarketMode } from '@/lib/types';
 
 const sentimentTone = (value: number) => {
@@ -19,12 +20,14 @@ export function MarketIntelligence({
   global,
   sentiment,
   updatedAt,
+  notice,
 }: {
   assets: MarketAsset[];
   mode: MarketMode;
   global: MarketGlobal;
   sentiment: { value: number; label: string; updatedAt: string } | null;
   updatedAt: string;
+  notice?: string;
 }) {
   const sorted = [...assets].sort((a, b) => b.change24h - a.change24h);
   const gainers = sorted.slice(0, 3);
@@ -72,7 +75,9 @@ export function MarketIntelligence({
               <span className={`h-1 w-1 rounded-full ${mode === 'live' ? 'bg-up' : 'bg-faint'}`} />
               {mode === 'live' ? 'Live · CoinGecko' : 'Sample · not live'}
             </span>
-            <span>{formatDateTime(updatedAt)}</span>
+            <span>
+              {mode === 'live' ? 'Updated' : 'Snapshot'} {formatDateTime(updatedAt)}
+            </span>
           </div>
         </div>
 
@@ -131,11 +136,32 @@ export function MarketIntelligence({
             </div>
 
             <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <p className="font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">
-                {global.source === 'coingecko'
-                  ? 'Aggregates cover the whole crypto market. Source: CoinGecko /global.'
-                  : 'Aggregates cover only the assets MOSPHER tracks. They are not global figures.'}
-              </p>
+              <div>
+                <p className="font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">
+                  {global.source === 'coingecko' ? (
+                    <>
+                      Aggregates cover the whole crypto market. Source:{' '}
+                      <a
+                        href={COINGECKO_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline decoration-line-strong underline-offset-2 transition-colors hover:text-paper"
+                      >
+                        CoinGecko /global
+                      </a>
+                      .
+                    </>
+                  ) : (
+                    'Aggregates cover only the assets MOSPHER tracks. They are not global figures.'
+                  )}
+                </p>
+                {global.source === 'coingecko' && global.activeCryptocurrencies ? (
+                  <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+                    {formatCompact(global.activeCryptocurrencies)} assets ·{' '}
+                    {formatCompact(global.markets ?? 0)} markets in the global aggregate
+                  </p>
+                ) : null}
+              </div>
               <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
                 <span className="text-up">{advancing} advancing</span>
                 <span className="px-1.5">/</span>
@@ -291,6 +317,12 @@ export function MarketIntelligence({
             </div>
           </div>
         </div>
+
+        {notice ? (
+          <p className="mt-8 border-l-2 border-signal/60 pl-3 font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">
+            {notice}
+          </p>
+        ) : null}
       </div>
     </section>
   );

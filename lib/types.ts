@@ -85,6 +85,15 @@ export interface MarketAsset {
   chain: 'bitcoin' | 'ethereum' | 'solana' | 'bnb' | 'multi';
   contract?: string;
   about: string;
+  /** CoinGecko metadata. Absent on the labelled sample fallback. */
+  rank?: number;
+  image?: string;
+  circulatingSupply?: number;
+  high24h?: number;
+  low24h?: number;
+  ath?: number;
+  athChange?: number;
+  lastUpdated?: string;
 }
 
 export type MarketMode = 'live' | 'sample';
@@ -95,6 +104,10 @@ export interface MarketGlobal {
   btcDominance: number;
   ethDominance: number;
   marketCapChange24h: number;
+  /** Market-wide counts from CoinGecko /global. Absent on tracked fallbacks. */
+  activeCryptocurrencies?: number;
+  markets?: number;
+  updatedAt?: string;
   /** `tracked` means the figures cover only MOSPHER's tracked assets. */
   source: 'coingecko' | 'tracked';
 }
@@ -104,6 +117,8 @@ export interface MarketSnapshot {
   mode: MarketMode;
   updatedAt: string;
   global: MarketGlobal;
+  /** Human-readable reason when the live request failed and sample data is shown. */
+  notice?: string;
 }
 
 export interface Token {

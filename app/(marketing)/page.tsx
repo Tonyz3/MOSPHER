@@ -36,7 +36,7 @@ export default async function HomePage() {
     getSentiment(),
     getTokenSnapshot(),
   ]);
-  const { assets, mode, updatedAt, global } = snapshot;
+  const { assets, mode, updatedAt, global, notice } = snapshot;
 
   const lead = featuredStory;
   const latest = stories.filter((story) => story.slug !== lead.slug).slice(0, 5);
@@ -289,6 +289,7 @@ export default async function HomePage() {
         global={global}
         sentiment={sentiment}
         updatedAt={updatedAt}
+        notice={notice}
       />
 
       {/* ---------------------------------------------------------------- */}
@@ -506,7 +507,35 @@ export default async function HomePage() {
       <section className="shell pb-16">
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
           <span>{site.tagline}</span>
-          <span>Prices: CoinGecko · Tokens: DexScreener · Sentiment: Alternative.me</span>
+          <span>
+            Prices:{' '}
+            <a
+              href="https://www.coingecko.com"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-line-strong underline-offset-2 transition-colors hover:text-paper"
+            >
+              CoinGecko
+            </a>{' '}
+            · Tokens:{' '}
+            <a
+              href="https://dexscreener.com"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-line-strong underline-offset-2 transition-colors hover:text-paper"
+            >
+              DexScreener
+            </a>{' '}
+            · Sentiment:{' '}
+            <a
+              href="https://alternative.me/crypto/fear-and-greed-index/"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-line-strong underline-offset-2 transition-colors hover:text-paper"
+            >
+              Alternative.me
+            </a>
+          </span>
         </div>
       </section>
     </>

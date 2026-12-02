@@ -60,6 +60,22 @@ Light editorial system and a full intelligence homepage.
 - **Section and inner-page headings.** Shared eyebrow, index and display type
   were rebalanced for a print-publication rhythm.
 
+### Hardened
+
+- **Market snapshot validation.** CoinGecko responses are narrowed and checked;
+  a partial board falls back as a whole with a reason instead of mixing live and
+  sample prices under one badge.
+- **Rich asset data.** `/markets/[symbol]` now shows market rank, circulating
+  supply, 24h range, all-time high, distance from ATH and the provider’s
+  `last_updated` timestamp; the market table shows rank beside each symbol.
+- **Fallback transparency.** Rate-limit, upstream, unreachable and partial-board
+  failures each render a specific notice in the panel, table and asset page.
+- **Route states.** `/markets` and `/markets/[symbol]` gained loading skeletons
+  and an error boundary that shows no prices rather than stale ones.
+- **Attribution and freshness.** `/api/markets` returns attribution and an
+  `X-Data-Mode` header, the ticker shows the last update time, and the footer
+  links CoinGecko, DexScreener and Alternative.me.
+
 ### Removed
 
 - Instrument Serif in favour of Newsreader.

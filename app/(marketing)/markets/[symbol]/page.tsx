@@ -8,8 +8,8 @@ import { StoryMini } from '@/components/site/story-card';
 import { events } from '@/lib/content/events';
 import { ASSET_META } from '@/lib/content/assets';
 import { stories } from '@/lib/content/stories';
-import { formatCompact, formatCurrency } from '@/lib/format';
-import { getMarketSnapshot } from '@/lib/markets';
+import { formatCompact, formatCurrency, formatDateTime, formatPercent } from '@/lib/format';
+import { coingeckoAssetUrl, getMarketSnapshot } from '@/lib/markets';
 import { buildMetadata } from '@/lib/seo';
 import { Delta } from '@/components/ui/delta';
 
@@ -66,7 +66,8 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
                     {asset.name}
                   </h1>
                   <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.14em] text-faint">
-                    {asset.symbol} · {asset.chain} · {snapshot.mode === 'live' ? 'live data' : 'sample data'}
+                    {asset.symbol} · {asset.rank ? `#${asset.rank}` : asset.chain} ·{' '}
+                    {snapshot.mode === 'live' ? 'live data' : 'sample data'}
                   </p>
                 </div>
               </div>
@@ -79,6 +80,25 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
                   <Delta value={asset.change24h} size="md" />
                 </span>
               </div>
+
+              <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
+                {snapshot.mode === 'live' ? (
+                  <>
+                    Market data by{' '}
+                    <a
+                      href={coingeckoAssetUrl(asset.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline decoration-line-strong underline-offset-2 transition-colors hover:text-paper"
+                    >
+                      CoinGecko
+                    </a>{' '}
+                    · as of {formatDateTime(asset.lastUpdated ?? snapshot.updatedAt)}
+                  </>
+                ) : (
+                  'Illustrative sample · not live · CoinGecko unreachable'
+                )}
+              </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -102,7 +122,18 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
             <div className="flex items-center justify-between border-b border-line pb-2">
               <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">Seven-day context</h2>
               <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
-                {snapshot.mode === 'live' ? 'CoinGecko' : 'Illustrative'}
+                {snapshot.mode === 'live' ? (
+                  <a
+                    href={coingeckoAssetUrl(asset.id)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="transition-colors hover:text-paper"
+                  >
+                    CoinGecko ↗
+                  </a>
+                ) : (
+                  'Illustrative'
+                )}
               </span>
             </div>
             <PriceChart asset={asset} />
@@ -112,8 +143,32 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
             {[
               { term: 'Market cap', value: `$${formatCompact(asset.marketCap)}` },
               { term: '24h volume', value: `$${formatCompact(asset.volume24h)}` },
-              { term: '24h change', value: `${asset.change24h > 0 ? '+' : ''}${asset.change24h.toFixed(2)}%` },
-              { term: 'Chain', value: asset.chain },
+              {
+                term: '24h change',
+                value: `${asset.change24h > 0 ? '+' : ''}${asset.change24h.toFixed(2)}%`,
+              },
+              { term: 'Market rank', value: asset.rank ? `#${asset.rank}` : '—' },
+              {
+                term: 'Circulating supply',
+                value: asset.circulatingSupply
+                  ? `${formatCompact(asset.circulatingSupply)} ${asset.symbol}`
+                  : '—',
+              },
+              {
+                term: '24h range',
+                value:
+                  asset.low24h && asset.high24h
+                    ? `${formatCurrency(asset.low24h)} – ${formatCurrency(asset.high24h)}`
+                    : '—',
+              },
+              {
+                term: 'All-time high',
+                value: asset.ath ? formatCurrency(asset.ath) : '—',
+              },
+              {
+                term: 'From ATH',
+                value: asset.athChange !== undefined ? formatPercent(asset.athChange) : '—',
+              },
             ].map((stat) => (
               <div key={stat.term} className="bg-ink px-4 py-3.5">
                 <dt className="font-mono text-[8px] uppercase tracking-[0.14em] text-faint">{stat.term}</dt>
@@ -121,6 +176,12 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
               </div>
             ))}
           </dl>
+
+          {snapshot.notice ? (
+            <p className="mt-2 border-l-2 border-signal/60 pl-3 font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">
+              {snapshot.notice}
+            </p>
+          ) : null}
 
           <section className="mt-10 max-w-2xl">
             <h2 className="font-display text-[1.7rem] leading-tight text-paper">Why we track it</h2>

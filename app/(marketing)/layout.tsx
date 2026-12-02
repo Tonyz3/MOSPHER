@@ -7,7 +7,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SiteHeader assets={snapshot.assets} mode={snapshot.mode} />
+      <SiteHeader assets={snapshot.assets} mode={snapshot.mode} updatedAt={snapshot.updatedAt} />
       <main id="main" className="flex-1">
         {children}
       </main>

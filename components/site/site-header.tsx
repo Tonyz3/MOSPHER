@@ -10,7 +10,15 @@ import { SearchDialog } from '@/components/site/search-dialog';
 import { site } from '@/lib/content/site';
 import type { MarketAsset, MarketMode } from '@/lib/types';
 
-export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: MarketMode }) {
+export function SiteHeader({
+  assets,
+  mode,
+  updatedAt,
+}: {
+  assets: MarketAsset[];
+  mode: MarketMode;
+  updatedAt?: string;
+}) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -203,7 +211,7 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
           aria-hidden={scrolled}
           inert={scrolled}
         >
-          <MarketTicker assets={assets} mode={mode} />
+          <MarketTicker assets={assets} mode={mode} updatedAt={updatedAt} />
         </div>
       </header>
 

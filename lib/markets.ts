@@ -1,6 +1,10 @@
-import { getGlobalMarketData, getMarketData } from '@/lib/coingecko';
+import { cache } from 'react';
+import { CoinGeckoError, TRACKED_COIN_IDS, getGlobalMarketData, getMarketData } from '@/lib/coingecko';
 import { ASSET_META } from '@/lib/content/assets';
 import type { MarketAsset, MarketGlobal, MarketSnapshot } from '@/lib/types';
+
+export const COINGECKO_URL = 'https://www.coingecko.com';
+export const coingeckoAssetUrl = (id: string) => `${COINGECKO_URL}/en/coins/${id}`;
 
 /** Deterministic PRNG so sample charts stay stable between server and client renders. */
 const mulberry32 = (seed: number) => () => {
@@ -63,7 +67,21 @@ export const deriveGlobal = (assets: MarketAsset[]): MarketGlobal => {
   };
 };
 
-export const getMarketSnapshot = async (): Promise<MarketSnapshot> => {
+const fallbackNotice = (error: unknown) => {
+  if (error instanceof CoinGeckoError && error.status === 429) {
+    return 'CoinGecko is rate-limiting this server, so the board is showing labelled sample values. It retries automatically.';
+  }
+  if (error instanceof CoinGeckoError && error.status >= 500) {
+    return 'CoinGecko returned an upstream error, so the board is showing labelled sample values. It retries automatically.';
+  }
+  return 'CoinGecko could not be reached, so the board is showing labelled sample values. It retries automatically.';
+};
+
+/**
+ * One snapshot per render pass. React `cache` dedupes the layout ticker and the
+ * page body so a request never fetches the same CoinGecko data twice.
+ */
+export const getMarketSnapshot = cache(async (): Promise<MarketSnapshot> => {
   const fallbackAssets = sampleAssets();
   const fallback: MarketSnapshot = {
     assets: fallbackAssets,
@@ -77,26 +95,54 @@ export const getMarketSnapshot = async (): Promise<MarketSnapshot> => {
       getMarketData(),
       getGlobalMarketData().catch(() => null),
     ]);
-    if (!Array.isArray(live) || live.length === 0) return fallback;
+
+    const usable = Array.isArray(live)
+      ? live.filter(
+          (coin) =>
+            Number.isFinite(coin.current_price) &&
+            Number.isFinite(coin.market_cap) &&
+            Number.isFinite(coin.total_volume),
+        )
+      : [];
+
+    // A partial board would mix live and sample prices under one "live" badge.
+    // Fall back as a whole instead, and say why.
+    if (usable.length < TRACKED_COIN_IDS.length) {
+      return {
+        ...fallback,
+        notice:
+          usable.length === 0
+            ? fallbackNotice(new CoinGeckoError('empty board', 502))
+            : 'CoinGecko returned a partial board, so all values are shown as a labelled sample rather than mixing live and sample prices.',
+      };
+    }
 
     const assets = ASSET_META.map((meta) => {
-      const coin = live.find((entry) => entry.id === meta.id);
-      if (!coin) return fallback.assets.find((asset) => asset.id === meta.id)!;
+      const coin = usable.find((entry) => entry.id === meta.id)!;
       const price = coin.current_price;
+      const change = coin.price_change_percentage_24h ?? 0;
       return {
         id: meta.id,
         symbol: meta.symbol,
         name: meta.name,
         price,
-        change24h: coin.price_change_percentage_24h ?? 0,
+        change24h: change,
         marketCap: coin.market_cap,
         volume24h: coin.total_volume,
         sparkline:
           coin.sparkline_in_7d?.price?.filter((_, index) => index % 5 === 0).slice(-36) ??
-          buildSparkline(meta.symbol, price, coin.price_change_percentage_24h ?? 0),
+          buildSparkline(meta.symbol, price, change),
         chain: meta.chain,
         contract: meta.contract,
         about: meta.about,
+        rank: coin.market_cap_rank ?? undefined,
+        image: coin.image ?? undefined,
+        circulatingSupply: coin.circulating_supply ?? undefined,
+        high24h: coin.high_24h ?? undefined,
+        low24h: coin.low_24h ?? undefined,
+        ath: coin.ath ?? undefined,
+        athChange: coin.ath_change_percentage ?? undefined,
+        lastUpdated: coin.last_updated ?? undefined,
       } satisfies MarketAsset;
     });
 
@@ -107,15 +153,20 @@ export const getMarketSnapshot = async (): Promise<MarketSnapshot> => {
           btcDominance: globalResponse.data.market_cap_percentage.btc,
           ethDominance: globalResponse.data.market_cap_percentage.eth,
           marketCapChange24h: globalResponse.data.market_cap_change_percentage_24h_usd ?? 0,
+          activeCryptocurrencies: globalResponse.data.active_cryptocurrencies,
+          markets: globalResponse.data.markets,
+          updatedAt: globalResponse.data.updated_at
+            ? new Date(globalResponse.data.updated_at * 1000).toISOString()
+            : undefined,
           source: 'coingecko',
         }
       : deriveGlobal(assets);
 
     return { assets, mode: 'live', updatedAt: new Date().toISOString(), global };
-  } catch {
-    return fallback;
+  } catch (error) {
+    return { ...fallback, notice: fallbackNotice(error) };
   }
-};
+});
 
 export const findAsset = async (symbol: string) => {
   const snapshot = await getMarketSnapshot();

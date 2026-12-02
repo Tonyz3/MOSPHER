@@ -33,7 +33,7 @@ markets.”**
 | Design system | `app/globals.css`: light tokens (`@theme`), `.surface-dark` scope for market panels, base typography, component classes (`.btn`, `.chip`, `.input`, `.eyebrow`, `.article-body`), motion + reduced-motion, reveal utilities |
 | Type | Self-hosted Newsreader (variable normal + italic, `--font-display`), Instrument Sans and JetBrains Mono in `public/fonts` |
 | Content layer | Typed fixtures in `lib/content`: 13 stories, 5 events, 8 assets, 3 plans, 7 topic desks, 6 creator profiles, site config. Shared types in `lib/types.ts` |
-| Market data | `lib/coingecko.ts` → `lib/markets.ts` → `/api/markets`; keyless CoinGecko public endpoints, optional `COINGECKO_API_KEY`, 30–60 s cache, `/global` aggregates, explicit `mode: 'live' \| 'sample'` |
+| Market data | `lib/coingecko.ts` → `lib/markets.ts` → `/api/markets`; keyless CoinGecko public endpoints, optional `COINGECKO_API_KEY`, 30–60 s cache, `/global` aggregates, per-asset metadata (rank, supply, 24h range, ATH, last update), explicit `mode: 'live' \| 'sample'` and a human-readable fallback `notice` |
 | Sentiment | `lib/sentiment.ts` reads Alternative.me Fear & Greed server-side; renders the real index or an explicit “feed unreachable” message — never an estimate |
 | Token discovery | `lib/dexscreener.ts` reads the DexScreener `/tokens/v1/solana` endpoint for a desk-curated watchlist (JUP, PYTH, RAY, JTO, BONK, WIF), deepest pair per token, labelled fixture fallback |
 | Layouts | Root (metadata, fonts, skip link), marketing (utility bar + 10-desk nav + ticker + footer), auth (split screen), studio (app shell) |
@@ -41,8 +41,8 @@ markets.”**
 | Topic desks | `/topic/[slug]` × 7 (Bitcoin, Ethereum, Solana, DeFi, Technology, Regulation, Analysis) with story rows, related events, standards sidebar |
 | The Wire | `/news` filterable archive with empty state and sticky rail |
 | Article | `/news/[slug]` — body blocks, source list, five-state verification panel, correction history, retraction notice, linked assets/event, related stories, JSON-LD |
-| Markets | `/markets` sortable table, movers, coverage index, methodology, global vs tracked labelling |
-| Asset page | `/markets/[symbol]` — chart, stats, contract copy, reporting, events |
+| Markets | `/markets` sortable table with market rank, movers, coverage index, methodology, global vs tracked labelling, fallback notice, `loading.tsx` skeleton and `error.tsx` boundary |
+| Asset page | `/markets/[symbol]` — chart, eight-field stats block (rank, supply, 24h range, ATH, distance from ATH), CoinGecko attribution and timestamp, contract copy, reporting, events, skeleton `loading.tsx` |
 | Event tracker | `/events` — dated timelines, event state labels, linked stories |
 | Creator programme | `/creators` — programme terms, studio preview, build status for payouts |
 | Membership | `/pricing` — plan toggle, comparison matrix, billing FAQ, visible “billing is not live” notice |
@@ -111,6 +111,30 @@ Late in the pass the keyless CoinGecko endpoint began returning HTTP 429, so the
 final screenshots show the labelled sample fallback. This is the intended
 honest fallback, not a regression; live mode had been verified earlier in the
 same day. Set `COINGECKO_API_KEY` to restore headroom.
+
+Market-layer hardening (same day, after the visual pass):
+
+- CoinGecko responses are now narrowed to the fields the UI consumes and
+  validated before use. A partial board falls back **as a whole** with an
+  explanatory notice, so live and sample prices are never mixed under one
+  `live` badge.
+- Per-asset metadata is surfaced on `/markets/[symbol]`: market rank,
+  circulating supply, 24h low/high, all-time high, distance from ATH, and the
+  CoinGecko `last_updated` timestamp. The table shows rank beside each symbol.
+- Every failure path carries a human-readable reason (rate limit, upstream
+  error, unreachable, partial board) that renders in the market panel, markets
+  page and asset page.
+- `/api/markets` now returns `attribution`, an `X-Data-Mode` header and a
+  shorter 15 s cache when serving sample data; live responses keep 30 s.
+- `/markets` and `/markets/[symbol]` gained route-level `loading.tsx` skeletons
+  and a shared `error.tsx` boundary that shows **no prices** rather than stale
+  ones.
+- The ticker shows the last update time, and the footer attributes CoinGecko,
+  DexScreener and Alternative.me as external links.
+- Re-verified live during this hardening pass: `/api/markets` returned
+  `mode: live`, `source: CoinGecko`, real BTC/ETH/SOL values, eight ranks and a
+  fresh `lastUpdated`; 20/20 sampled routes returned 200 and 3/3 unknown paths
+  returned 404.
 
 Defects found and fixed during this pass:
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getMarketSnapshot } from '@/lib/markets';
+import { COINGECKO_URL, getMarketSnapshot } from '@/lib/markets';
 
 /**
  * Public market snapshot.
@@ -11,15 +11,24 @@ import { getMarketSnapshot } from '@/lib/markets';
  */
 export async function GET() {
   const snapshot = await getMarketSnapshot();
+  const cacheSeconds = snapshot.mode === 'live' ? 30 : 15;
+
   return NextResponse.json(
     {
       ...snapshot,
       source: snapshot.mode === 'live' ? 'CoinGecko' : 'Fixture',
+      attribution: { provider: 'CoinGecko', url: COINGECKO_URL },
       notice:
-        snapshot.mode === 'sample'
+        snapshot.notice ??
+        (snapshot.mode === 'sample'
           ? 'Illustrative data. CoinGecko was unreachable; these values are not live.'
-          : undefined,
+          : undefined),
     },
-    { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' } },
+    {
+      headers: {
+        'Cache-Control': `public, s-maxage=${cacheSeconds}, stale-while-revalidate=60`,
+        'X-Data-Mode': snapshot.mode,
+      },
+    },
   );
 }

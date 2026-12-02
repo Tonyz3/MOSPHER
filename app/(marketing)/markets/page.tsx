@@ -19,7 +19,7 @@ export const metadata = buildMetadata({
 
 export default async function MarketsPage() {
   const snapshot = await getMarketSnapshot();
-  const { assets, mode, updatedAt, global } = snapshot;
+  const { assets, mode, updatedAt, global, notice } = snapshot;
   const sorted = [...assets].sort((a, b) => b.change24h - a.change24h);
   const movers = [sorted[0], sorted[sorted.length - 1]];
 
@@ -74,6 +74,11 @@ export default async function MarketsPage() {
               {mode === 'live' ? 'Live · CoinGecko' : 'Sample · CoinGecko unreachable'}
             </span>
           </div>
+          {notice ? (
+            <p className="border-b border-line bg-panel/40 px-4 py-2.5 text-[11px] leading-relaxed text-muted">
+              {notice}
+            </p>
+          ) : null}
           <div className="px-4 pb-4 pt-2">
             <MarketTable assets={assets} mode={mode} />
           </div>
@@ -137,10 +142,24 @@ export default async function MarketsPage() {
             <div className="border border-line bg-panel/30 p-4">
               <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-signal">Methodology</h2>
               <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-                Prices are pulled server-side from CoinGecko and cached for 30–60 seconds. If the
-                API is unreachable, the page labels its illustrative values as a sample — it never
-                presents them as live.
+                Prices are pulled server-side from{' '}
+                <a
+                  href="https://www.coingecko.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-paper underline decoration-line-strong underline-offset-2 hover:text-signal"
+                >
+                  CoinGecko
+                </a>{' '}
+                and cached for 30–60 seconds. If the API is unreachable, the page labels its
+                illustrative values as a sample — it never presents them as live.
               </p>
+              {global.source === 'coingecko' && global.activeCryptocurrencies ? (
+                <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+                  {formatCompact(global.activeCryptocurrencies)} assets ·{' '}
+                  {formatCompact(global.markets ?? 0)} markets in the global aggregate
+                </p>
+              ) : null}
               <p className="mt-3 border-t border-line pt-3 text-[11px] leading-relaxed text-muted">
                 {global.source === 'coingecko'
                   ? 'Capitalisation, volume and dominance are market-wide figures from CoinGecko /global.'
