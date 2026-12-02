@@ -77,6 +77,7 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
             scrolled ? 'max-h-0 opacity-0' : 'max-h-8 opacity-100'
           }`}
           aria-hidden={scrolled}
+          inert={scrolled}
         >
           <div className="shell flex h-8 items-center justify-between gap-4 font-mono text-[9px] uppercase tracking-[0.13em] text-faint">
             <div className="flex items-center gap-4">
@@ -91,27 +92,28 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
                 <span className={`h-1 w-1 rounded-full ${mode === 'live' ? 'bg-up' : 'bg-faint'}`} />
                 {mode === 'live' ? 'Live data' : 'Sample data'}
               </span>
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className="inline-flex items-center gap-1.5 transition-colors hover:text-paper"
-              >
-                <Search size={11} aria-hidden="true" /> Search
-              </button>
-              <Link href="/login" className="transition-colors hover:text-paper">
-                Sign in
+              <span className="hidden h-3 w-px bg-line sm:block" aria-hidden="true" />
+              <Link href="/standards" className="hidden transition-colors hover:text-paper sm:block">
+                Standards
               </Link>
-              <Link href="/studio" className="text-signal transition-colors hover:text-paper">
-                Publish
+              <Link href="/contact" className="hidden transition-colors hover:text-paper md:block">
+                Contact
               </Link>
+              <a href="/rss.xml" className="hidden transition-colors hover:text-paper sm:block">
+                RSS
+              </a>
             </div>
           </div>
         </div>
 
-        <div className="shell flex h-16 items-center justify-between gap-5 lg:h-20">
-          <div className="flex min-w-0 items-end gap-4">
+        <div
+          className={`shell flex items-center justify-between gap-5 transition-[height] duration-300 ${
+            scrolled ? 'h-14' : 'h-16 lg:h-[76px]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-4">
             <Logo size="lg" />
-            <span className="mb-1 hidden border-l border-line pl-4 font-mono text-[9px] uppercase leading-relaxed tracking-[0.14em] text-faint xl:block">
+            <span className="hidden border-l border-line pl-4 font-mono text-[9px] uppercase leading-[1.7] tracking-[0.14em] text-faint lg:block">
               {site.tagline}
             </span>
           </div>
@@ -120,11 +122,11 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="hidden h-9 items-center gap-2 border border-line px-2.5 text-muted transition-colors hover:border-line-strong hover:text-paper sm:flex"
+              className="hidden h-9 items-center gap-2 border border-line px-3 text-muted transition-colors hover:border-line-strong hover:text-paper sm:flex"
               aria-label="Search MOSPHER"
             >
               <Search size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span className="hidden text-[11px] lg:inline">Search</span>
+              <span className="hidden text-[11px] md:inline">Search</span>
               <kbd
                 aria-hidden="true"
                 className="ml-1 hidden border-l border-line pl-2 font-mono text-[9px] text-faint xl:inline"
@@ -140,7 +142,7 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
               Sign in
             </Link>
 
-            <Link href="/studio" className="btn btn-signal hidden h-9 px-3.5 text-[11px] sm:inline-flex">
+            <Link href="/studio" className="btn btn-primary hidden h-9 px-4 text-[11px] sm:inline-flex">
               Publish
               <ArrowUpRight size={13} />
             </Link>
@@ -148,7 +150,7 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
-              className="flex h-9 w-9 items-center justify-center border border-line text-paper lg:hidden"
+              className="flex h-9 w-9 items-center justify-center border border-line text-paper md:hidden"
               aria-label="Open menu"
               aria-expanded={menuOpen}
             >
@@ -158,14 +160,23 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
         </div>
 
         <div className="border-t border-line">
-          <div className="shell no-scrollbar flex h-10 items-center gap-6 overflow-x-auto">
-            <nav aria-label="Primary" className="flex h-full items-center gap-6">
+          <div
+            className={`shell no-scrollbar flex items-center gap-6 overflow-x-auto transition-[height] duration-300 ${
+              scrolled ? 'h-9' : 'h-10'
+            }`}
+          >
+            <nav
+              aria-label="Primary"
+              className="flex h-full min-w-max items-center gap-5 md:min-w-0 md:flex-1 md:justify-between md:gap-2"
+            >
               {site.nav.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`relative flex h-full shrink-0 items-center text-[12px] transition-colors ${
-                    isActive(item.href) ? 'text-paper' : 'text-muted hover:text-paper'
+                  className={`relative flex h-full shrink-0 items-center text-[12.5px] transition-colors ${
+                    isActive(item.href)
+                      ? 'font-medium text-paper'
+                      : 'text-muted hover:text-paper'
                   }`}
                   aria-current={isActive(item.href) ? 'page' : undefined}
                 >
@@ -190,6 +201,7 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
             scrolled ? 'max-h-0 opacity-0' : 'max-h-9 opacity-100'
           }`}
           aria-hidden={scrolled}
+          inert={scrolled}
         >
           <MarketTicker assets={assets} mode={mode} />
         </div>
@@ -240,7 +252,7 @@ export function SiteHeader({ assets, mode }: { assets: MarketAsset[]; mode: Mark
             <div className="mt-7 grid gap-2.5">
               <Link
                 href="/studio"
-                className="btn btn-signal w-full"
+                className="btn btn-primary w-full"
                 onClick={() => setMenuOpen(false)}
               >
                 Publish in Creator Studio

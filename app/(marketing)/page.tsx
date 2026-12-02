@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, Fingerprint, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Fingerprint, ShieldCheck } from 'lucide-react';
 import { CreatorSpotlight } from '@/components/home/creator-spotlight';
 import { MarketIntelligence } from '@/components/home/market-intelligence';
 import { StandardsLadder } from '@/components/home/standards-ladder';
 import { TokenBoard } from '@/components/home/token-board';
 import { NewsletterForm } from '@/components/site/newsletter-form';
-import { Byline, StoryMini } from '@/components/site/story-card';
+import { Byline, AssetChips, StoryMini } from '@/components/site/story-card';
 import { StoryVisual } from '@/components/site/story-visual';
 import { VerificationBadge } from '@/components/ui/verification-badge';
 import { Button } from '@/components/ui/button';
@@ -56,18 +56,22 @@ export default async function HomePage() {
               <span className="h-1 w-1 animate-blink rounded-full bg-signal" aria-hidden="true" />
               Top story · {lead.category}
             </span>
-            <span>{formatDate(new Date().toISOString())} · {site.edition}</span>
+            <span className="flex items-center gap-2">
+              <span>{formatDate(new Date().toISOString())}</span>
+              <span className="h-3 w-px bg-line" aria-hidden="true" />
+              <span>{site.edition}</span>
+            </span>
           </div>
 
           <div className="mt-7 grid gap-10 min-[900px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] min-[900px]:gap-10 lg:gap-12">
             <div>
-              <h1 className="max-w-4xl font-display text-[clamp(2.6rem,5.2vw,4.3rem)] leading-[0.98] tracking-[-0.025em] text-paper">
+              <h1 className="max-w-4xl font-display text-[clamp(2.7rem,5.1vw,4.4rem)] leading-[0.95] tracking-[-0.03em] text-paper">
                 <Link href={`/news/${lead.slug}`} className="transition-colors hover:text-signal">
                   {lead.title}
                 </Link>
               </h1>
 
-              <p className="mt-5 max-w-2xl font-display text-[clamp(1.05rem,1.6vw,1.25rem)] leading-[1.45] text-paper-dim">
+              <p className="mt-5 max-w-2xl font-display text-[clamp(1.08rem,1.7vw,1.32rem)] leading-[1.42] text-paper-dim">
                 {lead.dek}
               </p>
 
@@ -123,15 +127,21 @@ export default async function HomePage() {
             {/* Latest rail ------------------------------------------------ */}
             <aside className="min-[900px]:border-l min-[900px]:border-line min-[900px]:pl-8">
               <div className="flex items-center justify-between border-b border-line pb-3">
-                <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-paper-dim">
+                <h2 className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-paper-dim">
+                  <span className="h-1 w-1 rounded-full bg-signal" aria-hidden="true" />
                   Latest
                 </h2>
-                <Link
-                  href="/news"
-                  className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-faint transition-colors hover:text-signal"
-                >
-                  All stories <ArrowUpRight size={11} />
-                </Link>
+                <div className="flex items-center gap-3">
+                  <span className="hidden font-mono text-[8px] uppercase tracking-[0.1em] text-faint sm:inline">
+                    {formatRelative(updatedAt)}
+                  </span>
+                  <Link
+                    href="/news"
+                    className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-faint transition-colors hover:text-signal"
+                  >
+                    All stories <ArrowUpRight size={11} />
+                  </Link>
+                </div>
               </div>
 
               <div>
@@ -150,7 +160,7 @@ export default async function HomePage() {
                   </span>
                   <ArrowUpRight size={12} className="text-faint group-hover:text-signal" />
                 </div>
-                <p className="mt-2 font-display text-[1.15rem] leading-snug text-paper group-hover:text-signal">
+                <p className="mt-2 font-display text-[1.2rem] leading-snug text-paper group-hover:text-signal">
                   {leadEvent.title}
                 </p>
                 <p className="mt-1.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
@@ -170,7 +180,7 @@ export default async function HomePage() {
                         <span className="font-mono text-[9px] text-signal">
                           {String(index + 1).padStart(2, '0')}
                         </span>
-                        <span className="text-[12px] leading-snug text-paper-dim group-hover:text-signal">
+                        <span className="text-[12.5px] leading-[1.35] text-paper-dim group-hover:text-signal">
                           {story.title}
                         </span>
                       </Link>
@@ -186,62 +196,87 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- */}
       {/* Secondary stories                                                 */}
       {/* ---------------------------------------------------------------- */}
-      <section className="shell py-12 lg:py-16">
-        <div className="flex items-center justify-between border-b border-line pb-3">
-          <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-paper-dim">
-            From the desk
-          </h2>
-          <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-            Updated {formatRelative(updatedAt)}
-          </span>
-        </div>
+      <section className="shell py-14 lg:py-20">
+        <Reveal>
+          <SectionHeading
+            eyebrow="Recent reporting"
+            index="01"
+            title={
+              <>
+                The desk, <em className="italic">in full.</em>
+              </>
+            }
+            description="Reporting across markets, protocols, policy and the on-chain record — each story carrying its verification state and its source trail."
+            action={
+              <Button href="/news" variant="outline">
+                All reports
+                <ArrowUpRight size={14} />
+              </Button>
+            }
+          />
+        </Reveal>
 
-        <div className="mt-6 grid gap-8 md:grid-cols-3">
+        <div className="mt-9 grid gap-x-8 gap-y-10 md:grid-cols-3">
           {secondary.map((story, index) => (
-            <Reveal key={story.slug} delay={index * 70} as="article">
-              <article className="group relative">
+            <Reveal key={story.slug} delay={index * 70} as="article" className="h-full">
+              <article className="group relative flex h-full flex-col">
+                <div className="flex items-center justify-between border-t border-line pt-2.5">
+                  <span className="font-mono text-[9px] tracking-[0.16em] text-signal">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <VerificationBadge status={story.verification} withTooltip={false} />
+                </div>
+
                 <StoryVisual
                   slug={story.slug}
                   category={story.category}
                   showLabel={false}
-                  className="aspect-[16/9] w-full transition-colors group-hover:border-line-strong"
+                  className="mt-3 aspect-[16/9] w-full transition-colors group-hover:border-line-strong"
                 />
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[9px] uppercase tracking-[0.15em] text-signal">
                     {story.category}
                   </span>
+                  <span className="h-1 w-1 rounded-full bg-line-strong" aria-hidden="true" />
                   <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
                     {formatRelative(story.publishedAt)}
                   </span>
                 </div>
-                <h3 className="mt-2 font-display text-[1.4rem] leading-[1.12] text-paper group-hover:text-signal">
+
+                <h3 className="mt-2 text-balance font-display text-[1.5rem] leading-[1.1] tracking-[-0.01em] text-paper group-hover:text-signal">
                   <Link href={`/news/${story.slug}`} className="after:absolute after:inset-0">
                     {story.title}
                   </Link>
                 </h3>
-                <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-muted">{story.dek}</p>
-                <div className="mt-3 flex items-center gap-2">
-                  <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-                    {story.author.name}
-                  </span>
-                  <span className="text-faint">·</span>
-                  <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-                    {story.readMinutes} min
-                  </span>
+
+                <p className="mt-2 line-clamp-2 text-[13.5px] leading-relaxed text-muted">
+                  {story.dek}
+                </p>
+
+                <div className="mt-auto pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                    <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+                      {story.author.name} · {story.readMinutes} min
+                    </span>
+                    <AssetChips symbols={story.assets.slice(0, 3)} />
+                  </div>
                 </div>
               </article>
             </Reveal>
           ))}
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
             {stories.length} reports · {advancing} of {assets.length} tracked assets advancing
           </p>
-          <Button href="/news" variant="ghost" className="text-[11px]">
-            Browse the wire
-            <ArrowRight size={13} />
-          </Button>
+          <Link
+            href="/news"
+            className="link-underline inline-flex items-center gap-1.5 text-[12px] text-paper"
+          >
+            Browse the wire <ArrowUpRight size={13} className="text-signal" />
+          </Link>
         </div>
       </section>
 
@@ -263,7 +298,7 @@ export default async function HomePage() {
         <Reveal>
           <SectionHeading
             eyebrow="Event intelligence"
-            index="01"
+            index="03"
             title={
               <>
                 Stories are symptoms.
@@ -281,39 +316,49 @@ export default async function HomePage() {
           />
         </Reveal>
 
-        <div className="mt-8 grid gap-px bg-line md:grid-cols-2">
-          {events.slice(0, 4).map((event) => (
+        <div className="mt-9 grid gap-px bg-line md:grid-cols-2">
+          {events.slice(0, 4).map((event, index) => (
             <Reveal key={event.slug} as="article" className="bg-ink">
               <Link
                 href={`/events#${event.slug}`}
-                className="group flex h-full flex-col p-5 transition-colors hover:bg-panel/50"
+                className="group flex h-full flex-col p-5 transition-colors hover:bg-panel/50 sm:p-6"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <span
-                    className={`rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] ${
-                      eventStatusTone[event.status]
-                    }`}
-                  >
-                    {event.status}
+                  <span className="flex items-center gap-2.5">
+                    <span className="font-mono text-[9px] tracking-[0.16em] text-signal">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] ${
+                        eventStatusTone[event.status]
+                      }`}
+                    >
+                      {event.status}
+                    </span>
                   </span>
                   <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                    {event.timeline.length} entries · {event.sourceCount} sources
+                    Updated {formatDate(event.timeline[0].date)}
                   </span>
                 </div>
-                <h3 className="mt-4 font-display text-[1.4rem] leading-tight text-paper group-hover:text-signal">
+
+                <h3 className="mt-4 max-w-[26ch] text-balance font-display text-[1.5rem] leading-[1.08] tracking-[-0.01em] text-paper group-hover:text-signal">
                   {event.title}
                 </h3>
-                <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-muted">
+                <p className="mt-2.5 line-clamp-2 max-w-[52ch] text-[13px] leading-relaxed text-muted">
                   {event.summary}
                 </p>
-                <div className="mt-auto flex items-center justify-between border-t border-line pt-3">
-                  <span className="mt-3 font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-                    {event.assets.join(' · ')}
-                  </span>
-                  <ArrowUpRight
-                    size={13}
-                    className="mt-3 text-faint group-hover:text-signal"
-                  />
+
+                <div className="mt-auto pt-5">
+                  <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+                    <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+                      {event.timeline.length} entries · {event.sourceCount} sources ·{' '}
+                      {event.assets.join(' · ')}
+                    </span>
+                    <ArrowUpRight
+                      size={13}
+                      className="shrink-0 text-faint transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-signal"
+                    />
+                  </div>
                 </div>
               </Link>
             </Reveal>
@@ -329,7 +374,7 @@ export default async function HomePage() {
           <Reveal>
             <SectionHeading
               eyebrow="On-chain discovery"
-              index="02"
+              index="04"
               title={
                 <>
                   Tokens with <em className="italic">real pairs</em> behind them.
@@ -345,7 +390,7 @@ export default async function HomePage() {
             />
           </Reveal>
 
-          <Reveal delay={90} className="mt-8">
+          <Reveal delay={90} className="mt-9">
             <TokenBoard snapshot={tokens} />
           </Reveal>
         </div>
@@ -358,7 +403,7 @@ export default async function HomePage() {
         <Reveal>
           <SectionHeading
             eyebrow="Creator discovery"
-            index="03"
+            index="05"
             title={
               <>
                 The people behind <em className="italic">the record.</em>
@@ -374,7 +419,7 @@ export default async function HomePage() {
           />
         </Reveal>
 
-        <Reveal delay={90} className="mt-8">
+        <Reveal delay={90} className="mt-9">
           <CreatorSpotlight creators={creators.slice(0, 3)} />
         </Reveal>
 
@@ -400,7 +445,7 @@ export default async function HomePage() {
           <Reveal>
             <SectionHeading
               eyebrow="Editorial standards"
-              index="04"
+              index="06"
               title={
                 <>
                   Every claim carries <em className="italic">a state.</em>
@@ -415,7 +460,7 @@ export default async function HomePage() {
               }
             />
           </Reveal>
-          <Reveal delay={90} className="mt-8">
+          <Reveal delay={90} className="mt-9">
             <StandardsLadder />
           </Reveal>
         </div>
@@ -443,7 +488,10 @@ export default async function HomePage() {
               </p>
             </div>
             <div>
-              <NewsletterForm />
+              <p className="mb-3 font-mono text-[9px] uppercase tracking-[0.16em] text-faint">
+                Free · Weekly · No paid coverage
+              </p>
+              <NewsletterForm showTitle={false} />
               <p className="mt-3 font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">
                 Preview build · addresses are stored locally, not sent to a server
               </p>

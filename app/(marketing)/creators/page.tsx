@@ -64,12 +64,12 @@ export default function CreatorsPage() {
         }
         description="MOSPHER is built for independent researchers and small desks who want the rigour of a newsroom without giving up ownership of their work or their audience."
         aside={
-          <div className="flex flex-col gap-3 lg:min-w-[220px]">
-            <Button href="/signup?role=creator" variant="signal">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:min-w-[220px] lg:flex-col">
+            <Button href="/signup?role=creator" variant="signal" className="sm:w-auto">
               Apply to publish
               <ArrowUpRight size={14} />
             </Button>
-            <Button href="/studio" variant="outline">
+            <Button href="/studio" variant="outline" className="sm:w-auto">
               Preview the studio
             </Button>
             <p className="font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">

@@ -16,7 +16,7 @@ export function PageHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="relative overflow-hidden border-b border-line">
+    <header className="relative isolate overflow-hidden border-b border-line">
       <div className="pointer-events-none absolute inset-0 grid-overlay opacity-30" aria-hidden="true" />
       <div className="pointer-events-none absolute -right-32 -top-40 h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(circle,rgba(29,63,191,0.07),transparent_65%)]" aria-hidden="true" />
 
@@ -30,11 +30,11 @@ export function PageHeader({
               </span>
               {index && <span className="font-mono text-[10px] tracking-[0.2em] text-faint">/ {index}</span>}
             </div>
-            <h1 className="mt-5 font-display text-[clamp(2.6rem,6.4vw,4.6rem)] leading-[0.95] tracking-[-0.025em] text-paper">
+            <h1 className="mt-5 text-balance font-display text-[clamp(2.6rem,6.2vw,4.5rem)] leading-[0.94] tracking-[-0.028em] text-paper">
               {title}
             </h1>
             {description && (
-              <p className="mt-5 max-w-xl text-[14px] leading-relaxed text-muted">{description}</p>
+              <p className="mt-5 max-w-xl text-[0.9375rem] leading-[1.65] text-muted">{description}</p>
             )}
             {children && <div className="mt-6">{children}</div>}
           </div>

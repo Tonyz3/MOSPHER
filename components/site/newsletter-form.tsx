@@ -5,7 +5,13 @@ import { ArrowRight } from 'lucide-react';
 
 const STORAGE_KEY = 'mospher:newsletter';
 
-export function NewsletterForm({ compact = false }: { compact?: boolean }) {
+export function NewsletterForm({
+  compact = false,
+  showTitle = true,
+}: {
+  compact?: boolean;
+  showTitle?: boolean;
+}) {
   const fieldId = useId();
   const statusId = useId();
   const [email, setEmail] = useState('');
@@ -38,18 +44,20 @@ export function NewsletterForm({ compact = false }: { compact?: boolean }) {
 
   return (
     <form onSubmit={onSubmit} noValidate>
-      {!compact && (
+      {showTitle && !compact && (
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-signal">The Sunday brief</p>
       )}
-      <p
-        className={
-          compact
-            ? 'text-[13px] text-muted'
-            : 'mt-2 font-display text-[1.6rem] leading-tight text-paper'
-        }
-      >
-        One email. The week’s signal.
-      </p>
+      {showTitle && (
+        <p
+          className={
+            compact
+              ? 'text-[13px] text-muted'
+              : 'mt-2 font-display text-[1.6rem] leading-tight text-paper'
+          }
+        >
+          One email. The week’s signal.
+        </p>
+      )}
       <div className="mt-4 flex items-center gap-2 border-b border-line-strong pb-2 focus-within:border-paper">
         <label htmlFor={fieldId} className="sr-only">
           Email address

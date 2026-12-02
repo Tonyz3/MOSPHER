@@ -2,7 +2,7 @@
 
 **Last updated:** 02 December 2026
 **Milestone:** 2 — light editorial system and full homepage
-**Verified state:** `npm run brand:check` ✅ · `npx tsc --noEmit` ✅ · `next build` ✅ (51 pages)
+**Verified state:** `npm run brand:check` ✅ · `npx tsc --noEmit` ✅ · `next build` ✅ (51 pages) · route smoke 46/46 · Lighthouse 100/100/100
 
 This file is the handover record. It says what is actually built, what is
 deliberately simulated, and where the next session should start. If it
@@ -83,12 +83,34 @@ npx next build          # 51 pages, 0 errors
 
 Browser checks on a production build:
 
-- 31 sample routes return 200; unknown story, asset, topic and arbitrary paths
-  return 404.
+- Sitemap expansion plus core pages: 46 routes return 200; unknown story, asset,
+  topic and arbitrary paths return 404 (4/4).
 - No console errors on the homepage, article, markets, news or topic pages.
-- Homepage Lighthouse: **accessibility 100, best practices 100, SEO 100**.
+- Homepage Lighthouse: **accessibility 100, best practices 100, SEO 100** at rest
+  and with the masthead collapsed.
 - CoinGecko live mode, `/global`, Alternative.me sentiment and DexScreener live
-  mode all rendered real values during this pass.
+  mode all rendered real values during the first pass of this milestone.
+
+Visual-quality pass (same milestone):
+
+- Masthead now compacts on scroll (utility bar and tape collapse), the desktop
+  nav distributes across the full measure at ≥768 px, and the primary Publish
+  action is dark so cobalt stays an accent.
+- Story artwork was redrawn as deterministic print-style figures with stronger
+  strokes, registration marks and `Fig. NN` labels; contrast was raised across
+  all five visual families.
+- Homepage hierarchy tightened: numbered section indexes (`/01`–`/06`), larger
+  lead headline and market-cap figure, breadth bar on market intelligence,
+  bylines and verification badges on story cards, indexed creator cards and
+  clearer event-card footers.
+- Ticker cells gained separators, larger type and a bordered live/sample badge.
+- Creator CTAs sit side by side from `sm` instead of stretching as full-width
+  bars.
+
+Late in the pass the keyless CoinGecko endpoint began returning HTTP 429, so the
+final screenshots show the labelled sample fallback. This is the intended
+honest fallback, not a regression; live mode had been verified earlier in the
+same day. Set `COINGECKO_API_KEY` to restore headroom.
 
 Defects found and fixed during this pass:
 
@@ -102,6 +124,9 @@ Defects found and fixed during this pass:
 - Creator, pricing, about and studio copy no longer claims live on-chain
   payouts. Plans mark payouts as planned and the studio says no payment has
   settled.
+- The collapsing utility bar was `aria-hidden` while its Standards/Contact/RSS
+  links stayed focusable; it is now also `inert` when collapsed, which removed
+  the last Lighthouse accessibility failure.
 
 Build output summary:
 
@@ -125,10 +150,10 @@ Build output summary:
 6. **Optional `COINGECKO_API_KEY` path is unverified** in this environment; the
    keyless public path is verified. Cache TTL switches to 30 s with a key and
    60 s without.
-7. **Viewport coverage is incomplete.** The in-app browser runs at roughly
-   800 px CSS width, so the stacked hero below 900 px was checked, but true
-   ≥1280 px and 320 px layouts were not re-screenshotted this pass. Earlier
-   passes covered 375 / 768 / 1000 px.
+7. **Viewport coverage is incomplete.** The in-app browser runs between roughly
+   800 and 1000 px CSS width, so the stacked hero below 1024 px was checked,
+   but true ≥1280 px and 320–375 px layouts were not screenshotted this pass.
+   Earlier passes covered 375 / 768 / 1000 px.
 8. **Event state is a separate vocabulary** from story verification
    (developing / confirmed / resolved / disputed). The events page explains
    this; do not collapse the two models.

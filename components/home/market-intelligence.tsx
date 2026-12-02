@@ -32,6 +32,9 @@ export function MarketIntelligence({
   const leaders = ['BTC', 'ETH', 'SOL', 'BNB']
     .map((symbol) => assets.find((asset) => asset.symbol === symbol))
     .filter((asset): asset is MarketAsset => Boolean(asset));
+  const advancing = assets.filter((asset) => asset.change24h > 0).length;
+  const declining = assets.filter((asset) => asset.change24h < 0).length;
+  const flat = assets.length - advancing - declining;
 
   const capLabel = global.source === 'coingecko' ? 'Global market cap' : 'Tracked market cap';
   const volumeLabel = global.source === 'coingecko' ? 'Global 24h volume' : 'Tracked 24h volume';
@@ -43,11 +46,14 @@ export function MarketIntelligence({
       <div className="shell relative py-12 lg:py-16">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
           <div>
-            <span className="eyebrow eyebrow-signal">
-              <span className="eyebrow-line" />
-              Market intelligence
-            </span>
-            <h2 className="mt-3 font-display text-[clamp(1.8rem,3.6vw,2.6rem)] leading-[1.02] text-paper">
+            <div className="flex items-center gap-3">
+              <span className="eyebrow eyebrow-signal">
+                <span className="eyebrow-line" />
+                Market intelligence
+              </span>
+              <span className="font-mono text-[10px] tracking-[0.2em] text-faint">/ 02</span>
+            </div>
+            <h2 className="mt-3 font-display text-[clamp(1.9rem,3.8vw,2.8rem)] leading-[1.02] tracking-[-0.02em] text-paper">
               The whole board, <em className="italic text-signal">not just a ticker.</em>
             </h2>
           </div>
@@ -79,6 +85,7 @@ export function MarketIntelligence({
                   term: capLabel,
                   value: `$${formatCompact(global.totalMarketCap)}`,
                   note: `${formatPercent(global.marketCapChange24h)} 24h`,
+                  change: global.marketCapChange24h,
                 },
                 {
                   term: volumeLabel,
@@ -95,24 +102,67 @@ export function MarketIntelligence({
                   value: `${global.ethDominance.toFixed(1)}%`,
                   note: 'Share of total cap',
                 },
-              ].map((stat) => (
-                <div key={stat.term} className="bg-ink px-4 py-4">
+              ].map((stat, index) => (
+                <div
+                  key={stat.term}
+                  className={`px-4 py-4 ${index === 0 ? 'bg-ink-raised' : 'bg-ink'}`}
+                >
                   <p className="font-mono text-[9px] uppercase leading-relaxed tracking-[0.13em] text-faint">
                     {stat.term}
                   </p>
-                  <p className="tnum mt-2 font-mono text-[clamp(1.05rem,2vw,1.35rem)] leading-none text-paper">
+                  <p
+                    className={`tnum mt-2 font-mono leading-none text-paper ${
+                      index === 0
+                        ? 'text-[clamp(1.6rem,2.8vw,2.15rem)]'
+                        : 'text-[clamp(1.15rem,1.9vw,1.45rem)]'
+                    }`}
+                  >
                     {stat.value}
                   </p>
-                  <p className="mt-1.5 font-mono text-[9px] tracking-[0.06em] text-muted">{stat.note}</p>
+                  <p className="mt-1.5 font-mono text-[9px] tracking-[0.06em] text-muted">
+                    {'change' in stat && stat.change !== undefined ? (
+                      <span className={stat.change >= 0 ? 'text-up' : 'text-down'}>{stat.note}</span>
+                    ) : (
+                      stat.note
+                    )}
+                  </p>
                 </div>
               ))}
             </div>
 
-            <p className="mt-3 font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">
-              {global.source === 'coingecko'
-                ? 'Aggregates cover the whole crypto market. Source: CoinGecko /global.'
-                : 'Aggregates cover only the assets MOSPHER tracks. They are not global figures.'}
-            </p>
+            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <p className="font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">
+                {global.source === 'coingecko'
+                  ? 'Aggregates cover the whole crypto market. Source: CoinGecko /global.'
+                  : 'Aggregates cover only the assets MOSPHER tracks. They are not global figures.'}
+              </p>
+              <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+                <span className="text-up">{advancing} advancing</span>
+                <span className="px-1.5">/</span>
+                <span className="text-down">{declining} declining</span>
+                {flat > 0 && (
+                  <>
+                    <span className="px-1.5">/</span>
+                    <span>{flat} flat</span>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div
+              className="mt-2 flex h-1 w-full overflow-hidden bg-panel-2"
+              role="img"
+              aria-label={`${advancing} of ${assets.length} tracked assets advancing, ${declining} declining`}
+            >
+              <span
+                className="h-full bg-up"
+                style={{ width: `${(advancing / Math.max(1, assets.length)) * 100}%` }}
+              />
+              <span
+                className="h-full bg-down"
+                style={{ width: `${(declining / Math.max(1, assets.length)) * 100}%` }}
+              />
+            </div>
 
             {/* Sentiment -------------------------------------------------- */}
             <div className="mt-7 border border-line bg-ink-raised px-4 py-4">
@@ -165,7 +215,7 @@ export function MarketIntelligence({
           {/* Leaders + movers -------------------------------------------- */}
           <div className="border border-line bg-ink">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <h3 className="font-mono text-[9px] uppercase tracking-[0.16em] text-paper-dim">
+              <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-paper-dim">
                 Leaders
               </h3>
               <Link
@@ -174,6 +224,12 @@ export function MarketIntelligence({
               >
                 Full board <ArrowUpRight size={11} />
               </Link>
+            </div>
+
+            <div className="grid grid-cols-[1fr_auto_auto] gap-3 border-b border-line/70 px-4 py-2 font-mono text-[8px] uppercase tracking-[0.14em] text-faint">
+              <span>Asset</span>
+              <span>Trend</span>
+              <span className="text-right">Last · 24h</span>
             </div>
 
             <ul className="divide-y divide-line">
@@ -210,8 +266,8 @@ export function MarketIntelligence({
 
             <div className="grid grid-cols-2 divide-x divide-line border-t border-line">
               {[
-                { title: 'Gainers', rows: gainers },
-                { title: 'Losers', rows: losers },
+                { title: 'Strongest', rows: gainers },
+                { title: 'Weakest', rows: losers },
               ].map((column) => (
                 <div key={column.title} className="px-4 py-3">
                   <p className="font-mono text-[8px] uppercase tracking-[0.15em] text-faint">

@@ -9,7 +9,7 @@ type LogoProps = {
 const sizes = {
   sm: { mark: 'h-6 w-6', text: 'text-[13px] tracking-[0.16em]', gap: 'gap-2' },
   md: { mark: 'h-7 w-7', text: 'text-[16px] tracking-[0.18em]', gap: 'gap-2.5' },
-  lg: { mark: 'h-9 w-9', text: 'text-[clamp(1.25rem,2.2vw,1.6rem)] tracking-[0.2em]', gap: 'gap-3' },
+  lg: { mark: 'h-10 w-10', text: 'text-[clamp(1.4rem,2.4vw,1.85rem)] tracking-[0.16em]', gap: 'gap-3' },
 };
 
 export function LogoMark({ className = 'h-7 w-7' }: { className?: string }) {

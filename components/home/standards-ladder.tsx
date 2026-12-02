@@ -28,7 +28,7 @@ export function StandardsLadder() {
               </span>
               <span className="font-mono text-[9px] text-faint">0{index + 1}</span>
             </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-muted">{meta.description}</p>
+            <p className="mt-3 text-[12px] leading-relaxed text-muted">{meta.description}</p>
           </li>
         );
       })}

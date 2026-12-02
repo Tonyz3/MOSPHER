@@ -43,6 +43,23 @@ Light editorial system and a full intelligence homepage.
   fixed contrast, heading order and table-header accessibility on the homepage.
 - **Metadata** for the homepage no longer repeats the site name.
 
+### Refined
+
+- **Masthead and navigation.** The header compacts on scroll, the ten desks are
+  distributed across the full measure from tablet up, and Publish is a dark
+  primary action so cobalt remains an accent rather than a flood.
+- **Print-style story art.** Deterministic SVG visuals were redrawn with denser
+  strokes, registration marks and figure labels, and all five variants gained
+  contrast.
+- **Homepage hierarchy.** Section indexes (`/01`–`/06`), a larger lead headline,
+  bigger market-cap and token figures, a breadth bar, card bylines, verification
+  badges and cleaner event footers.
+- **Ticker.** Separated cells, larger monospaced type, a “24h” label and a
+  bordered live/sample badge; the edge masks were widened so scrolling values
+  fade rather than snap.
+- **Section and inner-page headings.** Shared eyebrow, index and display type
+  were rebalanced for a print-publication rhythm.
+
 ### Removed
 
 - Instrument Serif in favour of Newsreader.

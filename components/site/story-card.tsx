@@ -92,12 +92,12 @@ export function StoryRow({ story, index }: { story: Story; index: number }) {
             </span>
             <VerificationBadge status={story.verification} withTooltip={false} />
           </div>
-          <h3 className="mt-2 font-display text-[1.4rem] leading-[1.15] text-paper group-hover:text-signal sm:text-[1.6rem]">
+          <h3 className="mt-2 text-balance font-display text-[1.45rem] leading-[1.12] tracking-[-0.01em] text-paper group-hover:text-signal sm:text-[1.7rem]">
             <Link href={`/news/${story.slug}`} className="after:absolute after:inset-0">
               {story.title}
             </Link>
           </h3>
-          <p className="mt-1.5 line-clamp-2 max-w-xl text-[12.5px] leading-relaxed text-muted">
+          <p className="mt-1.5 line-clamp-2 max-w-xl text-[13px] leading-relaxed text-muted">
             {story.dek}
           </p>
           <div className="mt-3 flex items-center gap-3">
@@ -129,7 +129,7 @@ export function StoryMini({ story }: { story: Story }) {
         </span>
         <span className="font-mono text-[9px] text-faint">{formatRelative(story.publishedAt)}</span>
       </div>
-      <h3 className="mt-1.5 font-display text-[1.15rem] leading-snug text-paper group-hover:text-signal">
+      <h3 className="mt-1.5 text-balance font-display text-[1.2rem] leading-[1.25] text-paper group-hover:text-signal">
         <Link href={`/news/${story.slug}`} className="after:absolute after:inset-0">
           {story.title}
         </Link>
