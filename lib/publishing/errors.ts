@@ -4,7 +4,9 @@ export type PublishingErrorCode =
   | 'NOT_FOUND'
   | 'VALIDATION'
   | 'CONFLICT'
+  | 'PAYMENT_REQUIRED'
   | 'CONFIGURATION'
+  | 'NOT_IMPLEMENTED'
   | 'UPSTREAM';
 
 /** Errors that are safe to return to the client with a useful message. */
@@ -33,6 +35,8 @@ const defaultStatus: Record<PublishingErrorCode, number> = {
   NOT_FOUND: 404,
   VALIDATION: 422,
   CONFLICT: 409,
+  PAYMENT_REQUIRED: 402,
   CONFIGURATION: 503,
+  NOT_IMPLEMENTED: 501,
   UPSTREAM: 502,
 };

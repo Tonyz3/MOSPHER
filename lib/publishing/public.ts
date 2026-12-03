@@ -28,6 +28,7 @@ export const articleToStory = (article: Article): Story => ({
     initials: initialsOf(article.author.displayName),
   },
   assets: article.assets,
+  ...(article.tokens.length > 0 ? { tokens: article.tokens } : {}),
   ...(article.eventSlug ? { eventSlug: article.eventSlug } : {}),
   featured: article.featured,
   sponsored: article.sponsored,

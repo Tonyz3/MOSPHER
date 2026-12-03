@@ -7,6 +7,9 @@ import { Check, Eye, Plus, Save, Send, ShieldCheck, X } from 'lucide-react';
 import { ASSET_META } from '@/lib/content/assets';
 import { storyCategories } from '@/lib/content/stories';
 import { formatDateTime } from '@/lib/format';
+import { PublicationFee } from '@/components/solana/publication-fee';
+import { PumpFunPanel } from '@/components/solana/pumpfun-panel';
+import { TokenAssociation } from '@/components/solana/token-association';
 import type {
   Article,
   ArticleCorrection,
@@ -14,8 +17,10 @@ import type {
   ArticleRetraction,
   ArticleSource,
   ArticleStatus,
+  ArticleToken,
   BackendMode,
 } from '@/lib/publishing/types';
+import type { PublicSolanaConfig } from '@/lib/solana/types';
 import { parseArticleBody } from '@/lib/publishing/validation';
 import type { StoryCategory, Verification } from '@/lib/types';
 
@@ -45,9 +50,11 @@ const isFilledSource = (source: SourceDraft) =>
 export function StoryEditor({
   article,
   backend,
+  solanaConfig,
 }: {
   article?: Article;
   backend: BackendMode;
+  solanaConfig: PublicSolanaConfig;
 }) {
   const router = useRouter();
   const [articleId, setArticleId] = useState(article?.id);
@@ -71,6 +78,7 @@ export function StoryEditor({
       : [{ publisher: '', title: '', url: '' }],
   );
   const [assets, setAssets] = useState<string[]>(article?.assets ?? []);
+  const [tokens, setTokens] = useState<ArticleToken[]>(article?.tokens ?? []);
   const [corrections, setCorrections] = useState<ArticleCorrection[]>(
     article?.corrections ?? [],
   );
@@ -164,6 +172,7 @@ export function StoryEditor({
     setPublishedAt(saved.publishedAt);
     setVerification(saved.verification);
     setCorrections(saved.corrections);
+    setTokens(saved.tokens);
     if (saved.retraction) setRetraction(saved.retraction);
     setSavedAt(
       new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
@@ -729,6 +738,16 @@ export function StoryEditor({
               })}
             </div>
           </section>
+
+          <PublicationFee
+            articleId={articleId}
+            articleStatus={status}
+            config={solanaConfig}
+          />
+
+          <TokenAssociation articleId={articleId} tokens={tokens} onChange={setTokens} />
+
+          <PumpFunPanel status={solanaConfig.pumpfun} />
 
           {isPublished && (
             <section className="border border-line">

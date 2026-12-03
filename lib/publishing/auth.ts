@@ -10,14 +10,18 @@ import {
   localSignIn,
   localSignOut,
   localSignUp,
+  localUnlinkWallet,
   localUpdateProfile,
+  localUpdateWallet,
 } from '@/lib/publishing/local-store';
 import {
   supabaseCurrentProfile,
   supabaseSignIn,
   supabaseSignOut,
   supabaseSignUp,
+  supabaseUnlinkWallet,
   supabaseUpdateProfile,
+  supabaseUpdateWallet,
 } from '@/lib/publishing/supabase';
 import type { AuthResult, PublishingProfile } from '@/lib/publishing/types';
 
@@ -133,4 +137,19 @@ export const updateProfile = async (
 ) => {
   if (isSupabaseConfigured()) return supabaseUpdateProfile(userId, input);
   return localUpdateProfile(userId, input);
+};
+
+/** Wallet fields are only written after a signed challenge has been verified. */
+export const linkWallet = async (
+  userId: string,
+  walletAddress: string,
+  verifiedAt: string,
+) => {
+  if (isSupabaseConfigured()) return supabaseUpdateWallet(userId, walletAddress, verifiedAt);
+  return localUpdateWallet(userId, walletAddress, verifiedAt);
+};
+
+export const unlinkWallet = async (userId: string) => {
+  if (isSupabaseConfigured()) return supabaseUnlinkWallet(userId);
+  return localUnlinkWallet(userId);
 };

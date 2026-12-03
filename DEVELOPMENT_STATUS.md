@@ -1,8 +1,8 @@
 # Development status
 
-**Last updated:** 02 December 2026
-**Milestone:** 2 — light editorial system, full homepage and publishing system
-**Verified state:** `npm run brand:check` ✅ · `npx tsc --noEmit` ✅ · `next build` ✅ (51 pages) · publishing workflow 43/43 · route smoke 46/46 · Lighthouse 100/100/100
+**Last updated:** 03 December 2026
+**Milestone:** 2 — light editorial system, publishing system and Solana integration
+**Verified state:** `npm run brand:check` ✅ · `npx tsc --noEmit` ✅ · `next build` ✅ (55 pages) · publishing workflow 43/43 · Solana HTTP 26/27 (devnet faucet blocked) · payment-verifier fixtures 14/14 · Lighthouse 100/100/100
 
 This file is the handover record. It says what is actually built, what is
 deliberately simulated, and where the next session should start. If it
@@ -53,6 +53,8 @@ markets.”**
 | Auth shell | `/login`, `/signup` — real signup/login/logout through `/api/auth/*`; Supabase Auth when configured, labelled local fallback otherwise; email-confirmation path handled |
 | Studio | `/studio` dashboard, `/studio/new` editor, `/studio/profile`; authenticated per creator; persisted drafts, source editor, asset linking, preview, publish gate, correction log and retraction; payout figures remain explicitly illustrative |
 | Publishing data | `lib/publishing/*`: typed repository, validation, Supabase adapter and a labelled file store (`MOSPHER_DATA_DIR`, default `.data/publishing.json`) for environments without Supabase; scrypt password hashes and hashed session tokens locally |
+| Solana | `lib/solana/*`: base58/address validation, JSON-RPC reads, SPL mint resolution (Token + Token-2022) with Metaplex metadata, DexScreener market discovery, signed wallet-link challenges, server-built SOL/USDC fee transactions, on-chain payment verification, and a prepared-but-disabled Pump.fun status |
+| Wallet and fee UI | `/studio/profile` links a browser wallet by signing a server challenge; `/studio/new` shows the publication-fee panel, SPL token association and a Pump.fun “prepared, not live” panel; `/news/[slug]` renders server-verified token metadata |
 | Public rendering | `/news`, `/news/[slug]`, homepage lead/latest, topic desks, `/rss.xml` and `sitemap.xml` read published stories from the repository and merge them with the fixture archive; new publications appear immediately |
 | Database | `supabase/schema.sql` and `supabase/migrations/20261202090000_publishing_system.sql`: five-state publication verification, profiles trigger, publications, structured sources, assets, corrections, retractions, indexes, updated-at triggers and full RLS |
 | Search | ⌘K / `/` command palette over stories, events, assets, pages |
@@ -69,8 +71,10 @@ words rather than faking success.
   database. The local file store is the verified path in this workspace.
 - **Newsletter** — stores addresses in `localStorage` and says so.
 - **Contact** — composes a `mailto:`; nothing is stored server-side.
-- **Payments / payouts** — billing is not live and payouts are in build.
-  Illustrative figures are labelled in the studio and on the creator pages.
+- **Payments / payouts** — on-chain **publication fees** are implemented
+  server-side (SOL and USDC) and can be enforced with
+  `SOLANA_PUBLICATION_FEE_REQUIRED=true`. Subscription billing and creator
+  payouts remain unbuilt and illustrative; no payout has settled.
 - **Market history** — sparklines are deterministic fixtures; live mode samples
   CoinGecko's 7-day series. The market table and ticker are live when CoinGecko
   responds.
@@ -189,9 +193,68 @@ Publishing system (same day):
   env file in this workspace. The migration must be applied to a staging
   project and the adapter exercised before calling that path verified.
 
+Solana integration (03 December 2026):
+
+- **Modular chain layer.** `lib/solana/` holds config, base58 codecs, RPC reads,
+  mint resolution, DEX discovery, wallet challenges, payment building and
+  verification, the fee gate and the Pump.fun placeholder. No chain logic sits
+  inside the publishing repository.
+- **Wallet proof, not wallet claims.** `/api/solana/wallet/challenge` issues an
+  account-bound, wallet-bound message in an HMAC-signed httpOnly cookie.
+  `/api/solana/wallet/link` verifies the Ed25519 signature with Node `crypto`
+  before writing `wallet_address`. Unauthenticated requests return 401, a wrong
+  message or signature returns 422, and one wallet cannot be linked to two
+  accounts.
+- **Server-resolved token metadata.** A mint is accepted only when its account
+  is owned by the SPL Token or Token-2022 program and decodes as an initialized
+  mint. Decimals, supply and authorities come from the account; name, symbol and
+  URI come from the Metaplex metadata PDA when present, otherwise the token is
+  labelled `mint-only`. The attach route ignores any client-supplied metadata.
+- **DEX discovery without invention.** DexScreener token pairs are filtered to
+  Solana and to the requested base mint, sorted by liquidity, and capped. On
+  devnet the snapshot explicitly says discovery is mainnet-only rather than
+  implying the token has no market; upstream failure is labelled `unavailable`.
+- **Publication fees are server-verified.** The server fixes asset, amount,
+  treasury, reference and memo, and builds the unsigned SOL or USDC transaction.
+  Verification re-reads the landed transaction from the configured RPC and checks
+  `meta.err`, the confirmation window, fee payer against the linked wallet, the
+  memo reference, the treasury SOL delta (or USDC token-account delta), the
+  cluster and signature uniqueness. A failed check writes nothing. Replaying a
+  used signature returns 409. With `SOLANA_PUBLICATION_FEE_REQUIRED=true`,
+  publishing without a verified receipt returns 402.
+- **Pump.fun is prepared, not implemented.** The status endpoint reports
+  `available: false`; the launch endpoint returns 501 `NOT_IMPLEMENTED`. The
+  studio shows the required settings and a disabled control. No API is called and
+  no transaction is built.
+- **UI.** `/studio/profile` links and unlinks a wallet; `/studio/new` shows the
+  fee panel, SPL token association and the Pump.fun panel; `/news/[slug]` shows
+  server-verified token metadata and an explorer link, marked as context rather
+  than endorsement.
+
+Verification performed:
+
+- **26/27 Solana HTTP checks** on a production build with a temporary data
+  directory: config redaction, fee requirement, Pump.fun 501, devnet USDC mint
+  resolution, invalid/unknown mints, unauthenticated and bad-signature wallet
+  attempts, valid wallet link, token attach and rejection, fee status, 402 fee
+  gate, intent shape (treasury transfer + memo), malformed and unknown
+  signatures. The single failure was the devnet airdrop: the public devnet RPC
+  faucet returns `410 Gone`, and `faucet.solana.com` requires GitHub sign-in. No
+  fake payment was substituted.
+- **14/14 payment-verifier fixture checks** against a controlled JSON-RPC
+  fixture: a correctly formed transfer verifies and unlocks publishing;
+  underpayment, an unlinked fee payer, a missing memo, a failed on-chain
+  transaction, a transaction predating the intent, a missing treasury, and a
+  replayed signature are all rejected.
+- **`npx tsc --noEmit`** clean, **`npm run brand:check`** clean, **`next build`**
+  succeeds with 55 static pages.
+- **Not verified here:** a real devnet SOL/USDC payment (faucet blocked), the
+  Supabase runtime path (no project or credentials), WalletConnect/mobile wallet
+  transport, and Pump.fun (deliberately not implemented).
+
 Build output summary:
 
-- 51 generated pages.
+- 55 generated static pages.
 - Prelisted SSG paths: `/news/[slug]` × 13, `/markets/[symbol]` × 8,
   `/topic/[slug]` × 7. Story and topic pages accept new slugs on demand and
   render without caching.
@@ -208,16 +271,18 @@ Build output summary:
    reinstall dependencies on a normal machine to restore the native binary.
 2. **`package-lock.json` has not been exercised by a clean `npm ci`** on a
    normal connection. Do that once before relying on it in CI.
-3. **Supabase is not configured in this environment.** The migration and client
+3. **Supabase is not configured in this environment.** The migrations and client
    adapter are written but have not run against a live project. Apply
-   `supabase/migrations/20261202090000_publishing_system.sql`, set
-   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and repeat the
-   publishing workflow before trusting that path.
+   `supabase/migrations/20261202090000_publishing_system.sql` and
+   `supabase/migrations/20261203090000_solana_integration.sql`, set
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and the
+   server-only `SUPABASE_SERVICE_ROLE_KEY`, then repeat publishing, wallet-link,
+   token-attach and payment verification before trusting that path.
 4. **The local file store is a development fallback, not production storage.**
-   It writes one JSON document under `MOSPHER_DATA_DIR` (default `.data/`) with
-   a process-local write queue. It will not survive multi-instance deployment
-   and its httpOnly session cookie is intentionally non-Secure because the
-   fallback is served over local HTTP.
+   It writes JSON documents under `MOSPHER_DATA_DIR` (default `.data/`), including
+   `publishing.json` and `solana-payments.json`, with a process-local write queue.
+   It will not survive multi-instance deployment and its httpOnly cookies are
+   intentionally non-Secure because the fallback is served over local HTTP.
 5. **No committed automated tests.** Publishing was verified with ad-hoc HTTP
    scripts in a temporary directory; they are not in the repo. Add Playwright or
    Vitest before relying on behaviour changes.
@@ -239,6 +304,33 @@ Build output summary:
     PostCSS issue concerns attacker-controlled CSS input, which this app does not
     process at runtime. Plan the Next 16 upgrade deliberately rather than forcing
     it; do not run `npm audit fix --force` casually.
+12. **A real devnet payment has not settled in this environment.** The public
+    devnet RPC faucet is closed (`410 Gone`) and the official faucet requires a
+    GitHub session. Verification is proven against controlled RPC fixtures, not a
+    funded wallet. Fund a devnet keypair externally, then repeat intent → sign →
+    verify → publish before claiming the on-chain path verified.
+13. **Pump.fun is not integrated.** The status and launch routes are a capability
+    contract, not a launch implementation. A future integration needs the
+    contract/API, fee accounts and failure modes tested on devnet first, then a
+    deliberate review before any mainnet launch.
+14. **Injected wallets only.** The wallet provider supports providers that expose
+    an object on `window` (Phantom, Solflare, Backpack and compatible wallets).
+    WalletConnect, mobile deep links and hardware-wallet flows are not supported;
+    the profile panel says so.
+15. **DEX discovery is mainnet-only.** DexScreener does not index devnet pairs.
+    The UI labels this; an empty devnet market list is not evidence about a
+    token's liquidity.
+16. **Wallet challenges use an HMAC secret.** Set `SOLANA_WALLET_SECRET` in
+    production. Without it a per-process secret is generated, so challenges do
+    not survive a restart or work across multiple server instances.
+17. **USDC fee transactions require 6 decimals and an existing/fundable payer.**
+    The server reads the configured mint and refuses to build if decimals differ
+    from 6. It creates missing payer and treasury associated token accounts, with
+    the payer funding rent; the treasury must still be able to receive the
+    configured mint.
+18. **Single-token metadata is best-effort.** Metaplex metadata may be absent or
+    malformed; the resolver then returns `mint-only`, not invented fields. Token
+    association is context, never an endorsement or price claim.
 
 ## 5. Where the next session should start
 
@@ -247,21 +339,32 @@ In priority order:
 1. **Visual QA at true desktop and phone widths.** Confirm the 10-desk nav,
    lead grid, dark market panel, studio dashboard and story editor at ≥1280 px
    and 320–375 px.
-2. **Exercise Supabase.** Create a staging project, apply
-   `supabase/migrations/20261202090000_publishing_system.sql`, set the public env
-   vars, and verify: profile trigger, signup confirmation, draft RLS isolation,
-   publish, public read, correction insert, retraction, and anonymous/cross-user
-   denial. The local path already passes 43 checks; this closes the one
-   unverified backend.
-3. **Commit automated tests.** Move the temporary HTTP workflow into a small
-   Playwright/Vitest suite so auth, publish gates, corrections, retractions and
-   RLS regressions are caught automatically.
-4. **Payouts.** Verify Solana wallet ownership by signed message, compute splits
-   server-side, record transaction signatures, publish receipts. Until then,
-   keep every payout surface labelled illustrative.
-5. **Billing.** Stripe Checkout + signed webhook → `subscriptions`; entitlement
+2. **Exercise Supabase, including the Solana migration.** Create a staging
+   project, apply `20261202090000_publishing_system.sql` and
+   `20261203090000_solana_integration.sql`, set the public env vars plus the
+   server-only service-role key, and verify: profile trigger, signup confirmation,
+   draft RLS isolation, publish, public read, correction insert, retraction,
+   anonymous/cross-user denial, wallet link, token attach and payment intent
+   settlement. The local path already passes 43 publishing checks plus the Solana
+   suites; this closes the one unverified backend.
+3. **Commit automated tests.** Move the temporary HTTP workflow and Solana
+   fixture verifier into a small Playwright/Vitest suite so auth, publish gates,
+   corrections, retractions, wallet challenges, fee verification and RLS
+   regressions are caught automatically.
+4. **Fund a devnet wallet and settle a real payment.** Use an externally funded
+   keypair (faucet.solana.com or a provider), run the full intent → wallet sign →
+   server verify → publish path, then verify USDC and the 409 replay guard against
+   a real signature. Keep mainnet off until that passes deliberately.
+5. **Payouts.** Wallet ownership is now proven by signed challenge; the remaining
+   payout work is computing splits server-side, recording transaction signatures
+   and publishing receipts. Until then, keep every payout surface labelled
+   illustrative and distinct from publication fees.
+6. **Billing.** Stripe Checkout + signed webhook → `subscriptions`; entitlement
    helper consumed by server components. Never trust the success redirect.
-6. **Polish.** OG images, security headers, lockfile, production cookie domain
+7. **Pump.fun, only if verified.** Do not enable a launch path until the contract,
+   fee accounts and failure modes are tested; then flip the capability record and
+   remove the 501 only with an audited transaction builder.
+8. **Polish.** OG images, security headers, lockfile, production cookie domain
    and a real email-confirmation redirect for Supabase.
 
 ## 6. Conventions to keep

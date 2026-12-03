@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Coins, ExternalLink, Mail, ShieldCheck } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Delta } from '@/components/ui/delta';
@@ -371,6 +371,47 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
                 </ul>
                 <p className="border-t border-line px-4 py-2 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
                   {snapshot.mode === 'live' ? 'Live · CoinGecko' : 'Sample values'}
+                </p>
+              </div>
+            )}
+
+            {story.tokens && story.tokens.length > 0 && (
+              <div className="border border-line">
+                <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+                  <Coins size={12} className="text-signal" />
+                  <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
+                    Associated tokens
+                  </h2>
+                </div>
+                <ul className="divide-y divide-line">
+                  {story.tokens.map((token) => (
+                    <li key={token.mint} className="px-4 py-3">
+                      <p className="text-[12px] text-paper">
+                        {token.symbol ?? 'Unknown symbol'}{' '}
+                        <span className="text-faint">· {token.name ?? 'Mint-only metadata'}</span>
+                      </p>
+                      <p className="mt-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+                        {token.program} · {token.decimals} decimals · {token.metadataSource} ·{' '}
+                        {token.cluster}
+                      </p>
+                      <a
+                        href={`https://explorer.solana.com/address/${token.mint}${
+                          token.cluster === 'mainnet-beta'
+                            ? ''
+                            : `?cluster=${token.cluster === 'devnet' ? 'devnet' : 'testnet'}`
+                        }`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="mt-1 inline-flex items-center gap-1 break-all font-mono text-[8px] text-faint transition-colors hover:text-signal"
+                      >
+                        {token.mint.slice(0, 6)}…{token.mint.slice(-6)} <ExternalLink size={9} />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <p className="border-t border-line px-4 py-2 text-[9px] leading-relaxed text-faint">
+                  Metadata was read from the mint and Metaplex account at attachment time. Listing is
+                  context, not an endorsement or a price claim.
                 </p>
               </div>
             )}

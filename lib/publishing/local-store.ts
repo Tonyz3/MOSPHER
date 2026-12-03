@@ -8,6 +8,7 @@ import type {
   Article,
   ArticleInput,
   ArticleSource,
+  ArticleToken,
   PublishingProfile,
 } from '@/lib/publishing/types';
 
@@ -122,6 +123,8 @@ const publicProfile = (user: LocalUser): PublishingProfile => ({
   displayName: user.displayName,
   bio: user.bio,
   ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+  ...(user.walletAddress ? { walletAddress: user.walletAddress } : {}),
+  ...(user.walletVerifiedAt ? { walletVerifiedAt: user.walletVerifiedAt } : {}),
   role: user.role,
   createdAt: user.createdAt,
 });
@@ -141,7 +144,7 @@ const authorFor = (database: LocalDatabase, userId: string): PublishingProfile =
 
 const withAuthor = (database: LocalDatabase, article: LocalArticle): Article => {
   const { authorId, ...rest } = article;
-  return { ...rest, author: authorFor(database, authorId) };
+  return { ...rest, tokens: article.tokens ?? [], author: authorFor(database, authorId) };
 };
 
 const uniqueSlug = (database: LocalDatabase, title: string, exceptId?: string) => {
@@ -294,6 +297,40 @@ export const localUpdateProfile = async (
   });
 };
 
+export const localUpdateWallet = async (
+  userId: string,
+  walletAddress: string,
+  verifiedAt: string,
+) =>
+  transact(async (database) => {
+    const user = database.users.find((entry) => entry.id === userId);
+    if (!user) throw new PublishingError('NOT_FOUND', 'Profile not found.');
+    if (
+      database.users.some(
+        (entry) => entry.id !== userId && entry.walletAddress === walletAddress,
+      )
+    ) {
+      throw new PublishingError(
+        'CONFLICT',
+        'That wallet is already linked to another creator account.',
+        409,
+        { walletAddress: 'This wallet is linked to another account.' },
+      );
+    }
+    user.walletAddress = walletAddress;
+    user.walletVerifiedAt = verifiedAt;
+    return { result: publicProfile(user), commit: true };
+  });
+
+export const localUnlinkWallet = async (userId: string) =>
+  transact(async (database) => {
+    const user = database.users.find((entry) => entry.id === userId);
+    if (!user) throw new PublishingError('NOT_FOUND', 'Profile not found.');
+    delete user.walletAddress;
+    delete user.walletVerifiedAt;
+    return { result: publicProfile(user), commit: true };
+  });
+
 export const localListArticles = async (userId: string) =>
   transact(async (database) => {
     const articles = database.articles
@@ -324,6 +361,7 @@ export const localCreateArticle = async (userId: string, input: ArticleInput) =>
       authorId: userId,
       sources: normaliseSources(input.sources),
       assets: input.assets,
+      tokens: [],
       ...(input.eventSlug ? { eventSlug: input.eventSlug } : {}),
       developing: input.developing,
       featured: input.featured,
@@ -375,6 +413,42 @@ export const localUpdateArticle = async (
     article.readMinutes = readMinutes(input.body);
     article.updatedAt = new Date().toISOString();
     return { result: withAuthor(database, article), commit: true };
+  });
+
+export const localAttachArticleToken = async (
+  userId: string,
+  articleId: string,
+  token: ArticleToken,
+) =>
+  transact(async (database) => {
+    const article = findOwned(database, articleId, userId);
+    article.tokens = article.tokens ?? [];
+    if (article.tokens.length >= 8 && !article.tokens.some((entry) => entry.mint === token.mint)) {
+      throw new PublishingError(
+        'VALIDATION',
+        'A story can carry at most eight SPL tokens.',
+        422,
+        { tokens: 'Remove a token before attaching another.' },
+      );
+    }
+    if (!article.tokens.some((entry) => entry.mint === token.mint)) {
+      article.tokens.push(token);
+      article.updatedAt = new Date().toISOString();
+    }
+    return { result: withAuthor(database, article), commit: true };
+  });
+
+export const localDetachArticleToken = async (
+  userId: string,
+  articleId: string,
+  mint: string,
+) =>
+  transact(async (database) => {
+    const article = findOwned(database, articleId, userId);
+    const before = article.tokens?.length ?? 0;
+    article.tokens = (article.tokens ?? []).filter((entry) => entry.mint !== mint);
+    if (article.tokens.length !== before) article.updatedAt = new Date().toISOString();
+    return { result: withAuthor(database, article), commit: article.tokens.length !== before };
   });
 
 export const localPublishArticle = async (userId: string, articleId: string) =>

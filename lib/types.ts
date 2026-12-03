@@ -51,6 +51,18 @@ export interface Retraction {
   reason: string;
 }
 
+/** Server-resolved SPL mint attached to a story. Display-only, never an endorsement. */
+export interface StoryToken {
+  mint: string;
+  symbol?: string;
+  name?: string;
+  decimals: number;
+  program: 'spl-token' | 'token-2022';
+  metadataSource: 'metaplex' | 'mint-only';
+  cluster: 'devnet' | 'testnet' | 'mainnet-beta';
+  verifiedAt: string;
+}
+
 export interface Story {
   slug: string;
   title: string;
@@ -64,6 +76,8 @@ export interface Story {
   readMinutes: number;
   author: Author;
   assets: string[];
+  /** Verified SPL mints attached by the creator. */
+  tokens?: StoryToken[];
   eventSlug?: string;
   featured?: boolean;
   sponsored?: boolean;

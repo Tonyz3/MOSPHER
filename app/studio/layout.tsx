@@ -1,7 +1,9 @@
 import { redirect } from 'next/navigation';
 import { StudioShell } from '@/components/studio/studio-shell';
+import { StudioWalletBoundary } from '@/components/solana/studio-wallet-boundary';
 import { getCurrentProfile } from '@/lib/publishing/auth';
 import { publishingBackend } from '@/lib/publishing/config';
+import { solanaCluster } from '@/lib/solana/config';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -18,8 +20,10 @@ export default async function StudioLayout({ children }: { children: React.React
   if (!profile) redirect('/login?next=/studio');
 
   return (
-    <StudioShell profile={profile} backend={publishingBackend()}>
-      {children}
-    </StudioShell>
+    <StudioWalletBoundary cluster={solanaCluster()}>
+      <StudioShell profile={profile} backend={publishingBackend()}>
+        {children}
+      </StudioShell>
+    </StudioWalletBoundary>
   );
 }

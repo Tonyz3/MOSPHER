@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ProfileForm } from '@/components/studio/profile-form';
+import { WalletPanel } from '@/components/solana/wallet-panel';
 import { getCurrentProfile } from '@/lib/publishing/auth';
 import { publishingBackend } from '@/lib/publishing/config';
+import { solanaCluster } from '@/lib/solana/config';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -34,6 +36,7 @@ export default async function StudioProfilePage() {
         only; published records keep the name they carried at publication.
       </p>
       <ProfileForm profile={profile} backend={publishingBackend()} />
+      <WalletPanel profile={profile} cluster={solanaCluster()} />
     </div>
   );
 }

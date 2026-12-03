@@ -2,7 +2,9 @@ import { requireProfile } from '@/lib/publishing/auth';
 import { isSupabaseConfigured } from '@/lib/publishing/config';
 import {
   localAddCorrection,
+  localAttachArticleToken,
   localCreateArticle,
+  localDetachArticleToken,
   localGetArticle,
   localGetPublishedBySlug,
   localListArticles,
@@ -13,7 +15,9 @@ import {
 } from '@/lib/publishing/local-store';
 import {
   supabaseAddCorrection,
+  supabaseAttachArticleToken,
   supabaseCreateArticle,
+  supabaseDetachArticleToken,
   supabaseGetArticle,
   supabaseGetPublishedBySlug,
   supabaseListArticles,
@@ -22,7 +26,8 @@ import {
   supabaseRetractArticle,
   supabaseUpdateArticle,
 } from '@/lib/publishing/supabase';
-import type { ArticleInput } from '@/lib/publishing/types';
+import { assertPublicationFeePaid } from '@/lib/solana/fee-gate';
+import type { ArticleInput, ArticleToken } from '@/lib/publishing/types';
 
 export const listMyArticles = async () => {
   const profile = await requireProfile();
@@ -54,9 +59,24 @@ export const updateArticle = async (articleId: string, input: ArticleInput) => {
 
 export const publishArticle = async (articleId: string) => {
   const profile = await requireProfile();
+  await assertPublicationFeePaid(articleId, profile.id);
   return isSupabaseConfigured()
     ? supabasePublishArticle(profile.id, articleId)
     : localPublishArticle(profile.id, articleId);
+};
+
+export const attachArticleToken = async (articleId: string, token: ArticleToken) => {
+  const profile = await requireProfile();
+  return isSupabaseConfigured()
+    ? supabaseAttachArticleToken(profile.id, articleId, token)
+    : localAttachArticleToken(profile.id, articleId, token);
+};
+
+export const detachArticleToken = async (articleId: string, mint: string) => {
+  const profile = await requireProfile();
+  return isSupabaseConfigured()
+    ? supabaseDetachArticleToken(profile.id, articleId, mint)
+    : localDetachArticleToken(profile.id, articleId, mint);
 };
 
 export const addCorrection = async (

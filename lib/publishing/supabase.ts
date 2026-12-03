@@ -7,6 +7,7 @@ import type {
   Article,
   ArticleInput,
   ArticleSource,
+  ArticleToken,
   AuthResult,
   PublishingProfile,
 } from '@/lib/publishing/types';
@@ -20,12 +21,37 @@ const PUBLICATION_SELECT = `
   published_at, created_at, updated_at, event_slug, developing, featured,
   sponsored, read_minutes, retracted_at, retraction_reason,
   author:profiles!publications_creator_id_fkey (
+    id, username, display_name, bio, avatar_url, role, created_at,
+    wallet_address, wallet_verified_at
+  ),
+  sources ( id, publisher, title, url, position ),
+  publication_assets ( assets ( symbol ) ),
+  publication_tokens (
+    relationship,
+    tokens ( mint_address, name, symbol, decimals, program, metadata_source, cluster, verified_at )
+  ),
+  corrections ( id, changed_at, summary, original_text, corrected_text )
+`;
+
+const PUBLICATION_SELECT_LEGACY = `
+  id, creator_id, title, slug, dek, body, category, status, verification,
+  published_at, created_at, updated_at, event_slug, developing, featured,
+  sponsored, read_minutes, retracted_at, retraction_reason,
+  author:profiles!publications_creator_id_fkey (
     id, username, display_name, bio, avatar_url, role, created_at
   ),
   sources ( id, publisher, title, url, position ),
   publication_assets ( assets ( symbol ) ),
   corrections ( id, changed_at, summary, original_text, corrected_text )
 `;
+
+const missingSchema = (error: { code?: string } | null) =>
+  error?.code === '42703' || error?.code === '42P01';
+
+const PROFILE_SELECT =
+  'id, username, display_name, bio, avatar_url, role, created_at, wallet_address, wallet_verified_at';
+const PROFILE_SELECT_LEGACY =
+  'id, username, display_name, bio, avatar_url, role, created_at';
 
 type ProfileRow = {
   id: string;
@@ -35,6 +61,8 @@ type ProfileRow = {
   avatar_url: string | null;
   role: string;
   created_at: string;
+  wallet_address?: string | null;
+  wallet_verified_at?: string | null;
 };
 
 type SourceRow = {
@@ -51,6 +79,22 @@ type CorrectionRow = {
   summary: string;
   original_text: string | null;
   corrected_text: string | null;
+};
+
+type TokenRow = {
+  mint_address: string;
+  name: string | null;
+  symbol: string | null;
+  decimals: number | null;
+  program: string | null;
+  metadata_source: string | null;
+  cluster: string | null;
+  verified_at: string | null;
+};
+
+type PublicationTokenRow = {
+  relationship: string | null;
+  tokens: TokenRow | null;
 };
 
 type PublicationRow = {
@@ -76,6 +120,7 @@ type PublicationRow = {
   author: ProfileRow | null;
   sources: SourceRow[] | null;
   publication_assets: { assets: { symbol: string } | null }[] | null;
+  publication_tokens: PublicationTokenRow[] | null;
   corrections: CorrectionRow[] | null;
 };
 
@@ -111,6 +156,8 @@ const profileFromRow = (row: ProfileRow, email?: string): PublishingProfile => (
   displayName: row.display_name,
   bio: row.bio ?? '',
   ...(row.avatar_url ? { avatarUrl: row.avatar_url } : {}),
+  ...(row.wallet_address ? { walletAddress: row.wallet_address } : {}),
+  ...(row.wallet_verified_at ? { walletVerifiedAt: row.wallet_verified_at } : {}),
   role: row.role === 'editor' ? 'editor' : 'creator',
   createdAt: row.created_at,
 });
@@ -127,6 +174,25 @@ const rowToArticle = (row: PublicationRow): Article => {
   const assets = (row.publication_assets ?? [])
     .map((entry) => entry.assets?.symbol)
     .filter((symbol): symbol is string => Boolean(symbol));
+
+  const tokens: ArticleToken[] = (row.publication_tokens ?? [])
+    .map((entry) => entry.tokens)
+    .filter((token): token is TokenRow => Boolean(token?.mint_address))
+    .map((token) => ({
+      mint: token.mint_address,
+      ...(token.symbol ? { symbol: token.symbol } : {}),
+      ...(token.name ? { name: token.name } : {}),
+      decimals: token.decimals ?? 0,
+      program: token.program === 'token-2022' ? 'token-2022' : 'spl-token',
+      metadataSource: token.metadata_source === 'metaplex' ? 'metaplex' : 'mint-only',
+      cluster:
+        token.cluster === 'mainnet-beta'
+          ? 'mainnet-beta'
+          : token.cluster === 'testnet'
+            ? 'testnet'
+            : 'devnet',
+      verifiedAt: token.verified_at ?? row.created_at,
+    }));
 
   const corrections = [...(row.corrections ?? [])]
     .sort((a, b) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime())
@@ -161,6 +227,7 @@ const rowToArticle = (row: PublicationRow): Article => {
     author,
     sources,
     assets,
+    tokens,
     ...(row.event_slug ? { eventSlug: row.event_slug } : {}),
     developing: row.developing,
     featured: row.featured,
@@ -185,11 +252,25 @@ const profileForUser = async (
   client: Awaited<ReturnType<typeof supabaseServerClient>>,
   user: { id: string; email?: string; user_metadata?: Record<string, unknown> },
 ): Promise<PublishingProfile> => {
-  const { data, error } = await client
-    .from('profiles')
-    .select('id, username, display_name, bio, avatar_url, role, created_at')
-    .eq('id', user.id)
-    .maybeSingle<ProfileRow>();
+  const readProfile = async () => {
+    const result = await client
+      .from('profiles')
+      .select(PROFILE_SELECT)
+      .eq('id', user.id)
+      .maybeSingle<ProfileRow>();
+    if (result.error?.code === '42703') {
+      // The Solana migration has not been applied yet. Keep the studio usable
+      // and simply omit wallet fields rather than failing every profile read.
+      return client
+        .from('profiles')
+        .select(PROFILE_SELECT_LEGACY)
+        .eq('id', user.id)
+        .maybeSingle<ProfileRow>();
+    }
+    return result;
+  };
+
+  const { data, error } = await readProfile();
 
   if (error) {
     console.error('Supabase profile read failed', error.message);
@@ -216,7 +297,7 @@ const profileForUser = async (
       bio: '',
       role: 'creator',
     })
-    .select('id, username, display_name, bio, avatar_url, role, created_at')
+    .select(PROFILE_SELECT)
     .single<ProfileRow>();
 
   if (insertError || !created) {
@@ -312,7 +393,7 @@ export const supabaseUpdateProfile = async (
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId)
-    .select('id, username, display_name, bio, avatar_url, role, created_at')
+    .select(PROFILE_SELECT)
     .single<ProfileRow>();
 
   if (error) {
@@ -325,6 +406,140 @@ export const supabaseUpdateProfile = async (
     throw new PublishingError('UPSTREAM', 'Could not update the profile.');
   }
   return profileFromRow(data);
+};
+
+export const supabaseUpdateWallet = async (
+  userId: string,
+  walletAddress: string,
+  verifiedAt: string,
+) => {
+  // The signature was verified by the route before this call. Writing with the
+  // service role prevents a browser session from setting wallet fields directly.
+  const client = serviceRoleClient();
+  const { data, error } = await client
+    .from('profiles')
+    .update({
+      wallet_address: walletAddress,
+      wallet_verified_at: verifiedAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId)
+    .select(PROFILE_SELECT)
+    .single<ProfileRow>();
+  if (error) {
+    if (error.code === '23505') {
+      throw new PublishingError(
+        'CONFLICT',
+        'That wallet is already linked to another creator account.',
+        409,
+        { walletAddress: 'This wallet is linked to another account.' },
+      );
+    }
+    console.error('Supabase wallet update failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not link the wallet.');
+  }
+  return profileFromRow(data);
+};
+
+export const supabaseUnlinkWallet = async (userId: string) => {
+  const client = serviceRoleClient();
+  const { data, error } = await client
+    .from('profiles')
+    .update({ wallet_address: null, wallet_verified_at: null })
+    .eq('id', userId)
+    .select(PROFILE_SELECT)
+    .single<ProfileRow>();
+  if (error) {
+    console.error('Supabase wallet unlink failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not unlink the wallet.');
+  }
+  return profileFromRow(data);
+};
+
+const serviceRoleClient = () => {
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url() || !serviceKey) {
+    throw new PublishingError(
+      'CONFIGURATION',
+      'This server-side write requires SUPABASE_SERVICE_ROLE_KEY. Verified wallets, token metadata and payments are written with the service role so a browser session cannot forge them.',
+    );
+  }
+  return createClient(url(), serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+};
+
+export const supabaseAttachArticleToken = async (
+  userId: string,
+  articleId: string,
+  token: ArticleToken,
+) => {
+  await supabaseGetArticle(userId, articleId);
+  const service = serviceRoleClient();
+
+  const { data: tokenRow, error: tokenError } = await service
+    .from('tokens')
+    .upsert(
+      {
+        chain: 'solana',
+        mint_address: token.mint,
+        name: token.name ?? null,
+        symbol: token.symbol ?? null,
+        source: 'mospher-verified',
+        decimals: token.decimals,
+        program: token.program,
+        metadata_source: token.metadataSource,
+        cluster: token.cluster,
+        verified_at: token.verifiedAt,
+      },
+      { onConflict: 'mint_address' },
+    )
+    .select('id')
+    .single<{ id: string }>();
+  if (tokenError || !tokenRow) {
+    console.error('Supabase token upsert failed', tokenError?.message);
+    throw new PublishingError('UPSTREAM', 'Could not store the verified token metadata.');
+  }
+
+  const { error: linkError } = await service.from('publication_tokens').upsert(
+    {
+      publication_id: articleId,
+      token_id: tokenRow.id,
+      relationship: 'community-associated',
+    },
+    { onConflict: 'publication_id,token_id' },
+  );
+  if (linkError) {
+    console.error('Supabase publication token link failed', linkError.message);
+    throw new PublishingError('UPSTREAM', 'Could not link the token to the story.');
+  }
+  return supabaseGetArticle(userId, articleId);
+};
+
+export const supabaseDetachArticleToken = async (
+  userId: string,
+  articleId: string,
+  mint: string,
+) => {
+  await supabaseGetArticle(userId, articleId);
+  const service = serviceRoleClient();
+  const { data: tokenRow } = await service
+    .from('tokens')
+    .select('id')
+    .eq('mint_address', mint)
+    .maybeSingle<{ id: string }>();
+  if (tokenRow) {
+    const { error } = await service
+      .from('publication_tokens')
+      .delete()
+      .eq('publication_id', articleId)
+      .eq('token_id', tokenRow.id);
+    if (error) {
+      console.error('Supabase publication token delete failed', error.message);
+      throw new PublishingError('UPSTREAM', 'Could not remove the token link.');
+    }
+  }
+  return supabaseGetArticle(userId, articleId);
 };
 
 const assetIds = async (
@@ -388,11 +603,17 @@ const selectArticle = async (
   filter: 'id' | 'slug',
   value: string,
 ) => {
-  const { data, error } = await client
-    .from('publications')
-    .select(PUBLICATION_SELECT)
-    .eq(filter, value)
-    .maybeSingle<PublicationRow>();
+  const run = (select: string) =>
+    client
+      .from('publications')
+      .select(select)
+      .eq(filter, value)
+      .maybeSingle<PublicationRow>();
+
+  let { data, error } = await run(PUBLICATION_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PUBLICATION_SELECT_LEGACY));
+  }
   if (error) {
     console.error('Supabase publication read failed', error.message);
     throw new PublishingError('UPSTREAM', 'Could not read the article.');
@@ -412,12 +633,18 @@ export const supabaseGetArticle = async (userId: string, articleId: string) => {
 
 export const supabaseListArticles = async (userId: string) => {
   const client = await supabaseServerClient();
-  const { data, error } = await client
-    .from('publications')
-    .select(PUBLICATION_SELECT)
-    .eq('creator_id', userId)
-    .order('updated_at', { ascending: false })
-    .returns<PublicationRow[]>();
+  const run = (select: string) =>
+    client
+      .from('publications')
+      .select(select)
+      .eq('creator_id', userId)
+      .order('updated_at', { ascending: false })
+      .returns<PublicationRow[]>();
+
+  let { data, error } = await run(PUBLICATION_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PUBLICATION_SELECT_LEGACY));
+  }
   if (error) {
     console.error('Supabase publication list failed', error.message);
     throw new PublishingError('UPSTREAM', 'Could not list your articles.');
@@ -629,12 +856,18 @@ export const supabaseRetractArticle = async (
 
 export const supabaseListPublished = async () => {
   const client = supabasePublicClient();
-  const { data, error } = await client
-    .from('publications')
-    .select(PUBLICATION_SELECT)
-    .eq('status', 'published')
-    .order('published_at', { ascending: false })
-    .returns<PublicationRow[]>();
+  const run = (select: string) =>
+    client
+      .from('publications')
+      .select(select)
+      .eq('status', 'published')
+      .order('published_at', { ascending: false })
+      .returns<PublicationRow[]>();
+
+  let { data, error } = await run(PUBLICATION_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PUBLICATION_SELECT_LEGACY));
+  }
   if (error) {
     console.error('Supabase public publication list failed', error.message);
     return [];
@@ -644,12 +877,18 @@ export const supabaseListPublished = async () => {
 
 export const supabaseGetPublishedBySlug = async (slug: string) => {
   const client = supabasePublicClient();
-  const { data, error } = await client
-    .from('publications')
-    .select(PUBLICATION_SELECT)
-    .eq('slug', slug)
-    .eq('status', 'published')
-    .maybeSingle<PublicationRow>();
+  const run = (select: string) =>
+    client
+      .from('publications')
+      .select(select)
+      .eq('slug', slug)
+      .eq('status', 'published')
+      .maybeSingle<PublicationRow>();
+
+  let { data, error } = await run(PUBLICATION_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PUBLICATION_SELECT_LEGACY));
+  }
   if (error) {
     console.error('Supabase public publication read failed', error.message);
     return null;

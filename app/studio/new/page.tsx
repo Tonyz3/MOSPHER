@@ -3,6 +3,7 @@ import { StoryEditor } from '@/components/studio/story-editor';
 import { getMyArticle } from '@/lib/publishing/articles';
 import { getCurrentProfile } from '@/lib/publishing/auth';
 import { publishingBackend } from '@/lib/publishing/config';
+import { publicSolanaConfig } from '@/lib/solana/config';
 import { buildMetadata } from '@/lib/seo';
 import type { Article } from '@/lib/publishing/types';
 
@@ -32,5 +33,11 @@ export default async function NewStoryPage({
     }
   }
 
-  return <StoryEditor article={article} backend={publishingBackend()} />;
+  return (
+    <StoryEditor
+      article={article}
+      backend={publishingBackend()}
+      solanaConfig={publicSolanaConfig()}
+    />
+  );
 }

@@ -41,13 +41,24 @@ Without `COINGECKO_API_KEY` the public CoinGecko endpoints are still used. If Co
 | `NEXT_PUBLIC_SITE_URL` | Canonical origin for metadata, sitemap and RSS | No (defaults to `https://mospher.news`) |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL; enables Supabase Auth and Postgres publishing | No |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key; used with RLS | No |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key (unused by the creator workflow) | No |
-| `MOSPHER_DATA_DIR` | Directory for the local development publishing store | No (defaults to `.data/`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key; required for verified wallet links, token metadata and payments when Supabase is enabled | With Supabase |
+| `MOSPHER_DATA_DIR` | Directory for the local development publishing and Solana payment stores | No (defaults to `.data/`) |
+| `SOLANA_CLUSTER` | `devnet` (default), `testnet` or `mainnet-beta` | No |
+| `SOLANA_RPC_URL` | RPC endpoint; defaults to the public endpoint for the cluster | No (strongly recommended for mainnet) |
+| `SOLANA_TREASURY_ADDRESS` | Base58 treasury address that receives publication fees | For fees |
+| `SOLANA_USDC_MINT` | USDC mint; defaults to Circle's devnet or mainnet mint | No |
+| `SOLANA_FEE_SOL` / `SOLANA_FEE_USDC` | Server-fixed publication fees (defaults 0.01 SOL / 5 USDC) | No |
+| `SOLANA_PUBLICATION_FEE_REQUIRED` | Require a server-verified payment before publishing (`true`/`false`) | No (defaults `false`) |
+| `SOLANA_WALLET_SECRET` | HMAC secret for signed wallet-link challenges | Production |
+| `PUMPFUN_*` | Documented placeholders for a future verified launch integration; they do not enable anything | No |
 
 Without the two public Supabase values, signup/login and publishing use a local
 file store and the studio labels it **Local dev**. Apply
-`supabase/migrations/20261202090000_publishing_system.sql` before pointing at a
-Supabase project.
+`supabase/migrations/20261202090000_publishing_system.sql` and
+`supabase/migrations/20261203090000_solana_integration.sql` before pointing at a
+Supabase project. Set `SOLANA_TREASURY_ADDRESS` and
+`SOLANA_PUBLICATION_FEE_REQUIRED=true` only after a devnet payment has been
+verified end to end.
 
 ## Scripts
 
@@ -92,17 +103,18 @@ app/
   studio/           Creator Studio app shell
   api/markets/      Server-side market snapshot
 components/
-  brand/ ui/ site/ home/ markets/ news/ studio/ auth/
+  brand/ ui/ site/ home/ markets/ news/ studio/ solana/ auth/
 lib/
   content/          Typed editorial content, topic desks and creator profiles
   publishing/       Shared types, validation, Supabase adapter, local store, auth and public mapping
+  solana/           Chain config, mint/metadata, DEX discovery, wallet proof, fees and Pump.fun status
   markets.ts        Snapshot builder: live CoinGecko or labelled sample
   sentiment.ts      Alternative.me Fear & Greed, server-side
   dexscreener.ts    Curated Solana token watchlist, server-side
   types.ts          Shared domain types
 supabase/
   schema.sql        Consolidated fresh-install schema
-  migrations/       Incremental publishing system migration with RLS
+  migrations/       Publishing and Solana migrations with RLS
 public/fonts/       Self-hosted Newsreader, Instrument Sans, JetBrains Mono
 scripts/            Font fetch + brand guard
 ```
@@ -127,10 +139,13 @@ scripts/            Font fetch + brand guard
 
 ## Status
 
-Milestone 2 (light editorial system, full homepage and creator publishing) is
-implemented. Creator accounts, drafts, publication, corrections and retractions
-are real. The Supabase adapter and RLS migration are written but have not been
-exercised against a live project, so this workspace verifies the labelled local
-fallback. Billing and on-chain payouts are **not** connected; every affected
-surface states this explicitly. See `DEVELOPMENT_STATUS.md` for the verified
-build state.
+Milestone 2 (light editorial system, full homepage, creator publishing and
+Solana integration) is implemented. Creator accounts, drafts, publication,
+corrections, retractions, wallet linking, SPL token association and server-side
+publication-fee verification are real. The Supabase adapter and RLS migrations
+are written but have not been exercised against a live project, so this
+workspace verifies the labelled local fallback. A real devnet payment could not
+be settled here because the public faucet is closed; verification is exercised
+against controlled RPC fixtures. Pump.fun is prepared but not implemented.
+Billing and on-chain payouts are **not** connected; every affected surface states
+this explicitly. See `DEVELOPMENT_STATUS.md` for the verified build state.

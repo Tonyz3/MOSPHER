@@ -1,6 +1,23 @@
 import type { StoryCategory, Verification } from '@/lib/types';
+import type {
+  MetadataSource,
+  SolanaCluster,
+  TokenProgram,
+} from '@/lib/solana/types';
 
 export type BackendMode = 'supabase' | 'local';
+
+/** A verified SPL mint associated with a story. Metadata is server-resolved. */
+export interface ArticleToken {
+  mint: string;
+  symbol?: string;
+  name?: string;
+  decimals: number;
+  program: TokenProgram;
+  metadataSource: MetadataSource;
+  cluster: SolanaCluster;
+  verifiedAt: string;
+}
 
 export type ArticleStatus = 'draft' | 'pending_review' | 'published' | 'removed';
 
@@ -11,6 +28,9 @@ export interface PublishingProfile {
   displayName: string;
   bio: string;
   avatarUrl?: string;
+  /** Solana wallet proven by a signed challenge. Public byline data. */
+  walletAddress?: string;
+  walletVerifiedAt?: string;
   role: 'creator' | 'editor';
   createdAt: string;
 }
@@ -46,6 +66,8 @@ export interface Article {
   author: PublishingProfile;
   sources: ArticleSource[];
   assets: string[];
+  /** SPL mints verified against the configured cluster when attached. */
+  tokens: ArticleToken[];
   eventSlug?: string;
   developing: boolean;
   featured: boolean;

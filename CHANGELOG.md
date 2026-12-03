@@ -1,5 +1,82 @@
 # Changelog
 
+## Solana integration — 03 December 2026
+
+Wallet proof, existing SPL token association, DEX discovery and server-verified
+SOL/USDC publication fees. Pump.fun is prepared but deliberately unavailable.
+
+### Added
+
+- **`lib/solana/` module.** Config and fee schedule, base58/canonical address
+  validation, a small JSON-RPC client, SPL mint resolution (Token and Token-2022)
+  with Metaplex metadata, DexScreener market discovery, wallet challenges,
+  transaction building, payment verification, the fee gate and the Pump.fun
+  capability record.
+- **Wallet linking with a signature.** `/api/solana/wallet/challenge` issues an
+  account-bound, wallet-bound message in an HMAC-signed httpOnly cookie;
+  `/api/solana/wallet/link` verifies the Ed25519 signature (Node `crypto`) before
+  saving the address. Unauthenticated requests are rejected, wrong signatures are
+  rejected, and a wallet can belong to only one account.
+- **Existing SPL token association.** `/api/solana/tokens/[mint]` resolves the
+  mint and public DEX markets; `/api/studio/articles/[id]/tokens` attaches or
+  detaches a server-verified mint. Metadata and decimals are never accepted from
+  the client.
+- **Publication fees on Solana.** `/api/solana/payments` creates a server-owned
+  intent and unsigned SOL or USDC transaction with a unique memo reference;
+  `/api/solana/payments/[id]/verify` re-reads the landed transaction and verifies
+  the fee payer, treasury delta, memo, cluster, confirmation window and signature
+  uniqueness before recording a receipt. The publish gate returns 402 when
+  `SOLANA_PUBLICATION_FEE_REQUIRED=true` and no verified receipt exists.
+- **Pump.fun preparation only.** `/api/solana/pumpfun/status` reports
+  `available: false`; `/api/solana/pumpfun/launch` returns 501
+  `NOT_IMPLEMENTED`. The studio shows the required settings and a disabled control.
+- **Studio and public UI.** Wallet link/unlink panel on `/studio/profile`; fee
+  panel, token association and Pump.fun panel in `/studio/new`; server-verified
+  token metadata on `/news/[slug]`.
+- **Database migration.** `supabase/migrations/20261203090000_solana_integration.sql`
+  adds wallet columns and a unique wallet index, token metadata columns,
+  publication-token read policies, and service-role-only payment-intent and
+  payment-receipt tables. `supabase/schema.sql` is updated to match.
+- **Configuration.** `.env.example` documents `SOLANA_CLUSTER`,
+  `SOLANA_RPC_URL`, `SOLANA_TREASURY_ADDRESS`, `SOLANA_USDC_MINT`,
+  `SOLANA_FEE_SOL`, `SOLANA_FEE_USDC`, `SOLANA_PUBLICATION_FEE_REQUIRED`,
+  `SOLANA_WALLET_SECRET`, the Pump.fun placeholders and the now-required
+  `SUPABASE_SERVICE_ROLE_KEY` for verified server-side writes.
+
+### Changed
+
+- **Wallet fields are server-derived.** Supabase wallet writes use the service
+  role after signature verification; update grants on the wallet columns are
+  revoked from browser roles, so a session cannot set them directly.
+- **Publication fees are distinct from payouts and billing.** The studio now
+  separates an on-chain publication fee from the still-illustrative payout and
+  subscription surfaces.
+- **Runtime dependencies** add `@solana/web3.js` and `@solana/spl-token`.
+
+### Hardened
+
+- **No client-trusted payment.** The browser receives only a signature request;
+  the server owns the amount, treasury, memo and reference and re-reads the chain.
+  Underpayment, wrong payer, missing memo, failed transactions, stale
+  transactions, missing treasury entries and replayed signatures are rejected.
+- **Canonical mint validation.** Addresses must round-trip as canonical base58;
+  the account owner must be the Token or Token-2022 program; metadata is decoded
+  defensively and falls back to `mint-only`.
+- **Honest capability states.** DexScreener devnet coverage is labelled
+  mainnet-only, token association is described as context rather than
+  endorsement, and Pump.fun cannot report success.
+
+### Verified / limitations
+
+- 26/27 Solana HTTP checks passed on a production build; the only failure was the
+  devnet airdrop (public faucet closed, official faucet requires GitHub).
+- 14/14 payment-verifier fixture checks passed for acceptance and every rejection
+  path.
+- `tsc --noEmit`, brand check and `next build` pass (55 static pages).
+- A real devnet payment, the Supabase runtime path, WalletConnect/mobile wallets
+  and Pump.fun remain unverified; each limitation is documented in
+  `DEVELOPMENT_STATUS.md`.
+
 ## Publishing system — 02 December 2026
 
 Creator authentication, database-backed publications and the editorial

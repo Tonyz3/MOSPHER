@@ -27,6 +27,9 @@ create table public.profiles (
   avatar_url text,
   role text not null default 'creator' check (role in ('creator', 'editor')),
   reputation_score integer not null default 0,
+  -- Set only by the server after verifying an Ed25519 challenge signature.
+  wallet_address text unique,
+  wallet_verified_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -127,6 +130,11 @@ create table public.tokens (
   name text,
   symbol text,
   source text,
+  decimals integer,
+  program text,
+  metadata_source text,
+  cluster text,
+  verified_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -149,6 +157,56 @@ create table public.payments (
   status text not null default 'pending',
   created_at timestamptz not null default now()
 );
+
+-- Solana publication fee intents. The amount, treasury and reference are fixed
+-- by the server; the client only submits a signature for verification.
+create table public.publication_payment_intents (
+  id uuid primary key default gen_random_uuid(),
+  publication_id uuid not null references public.publications(id) on delete cascade,
+  creator_id uuid not null references public.profiles(id) on delete cascade,
+  asset text not null check (asset in ('SOL', 'USDC')),
+  amount numeric not null check (amount > 0),
+  amount_base_units numeric not null check (amount_base_units > 0),
+  decimals integer not null,
+  cluster text not null check (cluster in ('devnet', 'testnet', 'mainnet-beta')),
+  reference text not null unique,
+  wallet_address text not null,
+  treasury_address text not null,
+  memo text not null,
+  status text not null default 'pending'
+    check (status in ('pending', 'verified', 'expired', 'failed')),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  signature text unique,
+  payer_address text,
+  verified_at timestamptz,
+  failure_reason text
+);
+
+create index publication_payment_intents_publication_idx
+  on public.publication_payment_intents (publication_id);
+create index publication_payment_intents_creator_idx
+  on public.publication_payment_intents (creator_id);
+
+-- A verified on-chain receipt. signature is unique, so a transaction cannot
+-- settle two intents or two publications.
+create table public.publication_payments (
+  id uuid primary key default gen_random_uuid(),
+  intent_id uuid not null unique
+    references public.publication_payment_intents(id) on delete cascade,
+  publication_id uuid not null references public.publications(id) on delete cascade,
+  creator_id uuid not null references public.profiles(id) on delete cascade,
+  asset text not null check (asset in ('SOL', 'USDC')),
+  amount numeric not null check (amount > 0),
+  amount_base_units numeric not null check (amount_base_units > 0),
+  cluster text not null check (cluster in ('devnet', 'testnet', 'mainnet-beta')),
+  signature text not null unique,
+  payer_address text not null,
+  verified_at timestamptz not null default now()
+);
+
+create index publication_payments_publication_idx
+  on public.publication_payments (publication_id);
 
 -- ---------------------------------------------------------------------------
 -- Corrections
@@ -258,6 +316,30 @@ alter table public.sources enable row level security;
 alter table public.assets enable row level security;
 alter table public.publication_assets enable row level security;
 alter table public.corrections enable row level security;
+alter table public.tokens enable row level security;
+alter table public.publication_tokens enable row level security;
+alter table public.payments enable row level security;
+alter table public.publication_payment_intents enable row level security;
+alter table public.publication_payments enable row level security;
+
+-- Wallet columns are written only by the server after signature verification.
+revoke update (wallet_address, wallet_verified_at) on public.profiles from anon, authenticated;
+
+create policy "tokens are readable"
+  on public.tokens for select using (true);
+
+create policy "publication tokens follow visibility"
+  on public.publication_tokens for select
+  using (
+    exists (
+      select 1 from public.publications p
+       where p.id = publication_tokens.publication_id
+         and (p.status = 'published' or p.creator_id = auth.uid())
+    )
+  );
+
+-- publication_payment_intents and publication_payments intentionally have no
+-- policies: only the service role may create or read them.
 
 create policy "profiles are readable"
   on public.profiles for select using (true);
