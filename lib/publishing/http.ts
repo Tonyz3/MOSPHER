@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { PublishingError } from '@/lib/publishing/errors';
 
+export {
+  assertTrustedMutation,
+  MAX_JSON_BYTES,
+  readJson,
+} from '@/lib/publishing/request-guard';
+
 export const errorResponse = (error: unknown) => {
   if (error instanceof PublishingError) {
     return NextResponse.json(
@@ -13,14 +19,6 @@ export const errorResponse = (error: unknown) => {
     { error: 'Unexpected server error. Nothing was written.', code: 'UPSTREAM' },
     { status: 500, headers: { 'Cache-Control': 'no-store' } },
   );
-};
-
-export const readJson = async (request: Request) => {
-  try {
-    return (await request.json()) as unknown;
-  } catch {
-    throw new PublishingError('VALIDATION', 'Send the request as valid JSON.');
-  }
 };
 
 export const noStore = { 'Cache-Control': 'no-store' } as const;

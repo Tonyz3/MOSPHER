@@ -22,6 +22,17 @@ export function AssetChips({ symbols, className = '' }: { symbols: string[]; cla
   );
 }
 
+export function SponsorshipLabel({ story, className = '' }: { story: Story; className?: string }) {
+  if (!story.sponsored) return null;
+  return (
+    <span
+      className={`inline-flex items-center border border-signal/40 bg-signal/[0.06] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] text-signal ${className}`.trim()}
+    >
+      Sponsored
+    </span>
+  );
+}
+
 export function Byline({ story, className = '' }: { story: Story; className?: string }) {
   return (
     <div className={`flex items-center gap-2.5 ${className}`.trim()}>
@@ -52,9 +63,7 @@ export function LeadStory({ story }: { story: Story }) {
           {formatRelative(story.publishedAt)}
         </span>
         <VerificationBadge status={story.verification} />
-        {story.sponsored && (
-          <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-faint">Sponsored</span>
-        )}
+        <SponsorshipLabel story={story} />
       </div>
       <h3 className="mt-3 max-w-2xl font-display text-[clamp(1.75rem,3.4vw,2.6rem)] leading-[1.03] tracking-[-0.015em] text-paper transition-colors group-hover:text-signal">
         <Link href={`/news/${story.slug}`} className="after:absolute after:inset-0">
@@ -78,7 +87,7 @@ export function LeadStory({ story }: { story: Story }) {
 export function StoryRow({ story, index }: { story: Story; index: number }) {
   return (
     <article className="group relative border-b border-line">
-      <div className="grid gap-3 py-6 sm:grid-cols-[2.5rem_1fr_auto]">
+      <div className="grid grid-cols-1 gap-3 py-6 sm:grid-cols-[2.5rem_1fr_auto]">
         <span className="pt-1 font-mono text-[10px] tracking-[0.14em] text-faint">
           {String(index + 1).padStart(2, '0')}
         </span>
@@ -91,6 +100,7 @@ export function StoryRow({ story, index }: { story: Story; index: number }) {
               {formatRelative(story.publishedAt)}
             </span>
             <VerificationBadge status={story.verification} withTooltip={false} />
+            <SponsorshipLabel story={story} />
           </div>
           <h3 className="mt-2 text-balance font-display text-[1.45rem] leading-[1.12] tracking-[-0.01em] text-paper group-hover:text-signal sm:text-[1.7rem]">
             <Link href={`/news/${story.slug}`} className="after:absolute after:inset-0">
@@ -128,6 +138,7 @@ export function StoryMini({ story }: { story: Story }) {
           {story.category}
         </span>
         <span className="font-mono text-[9px] text-faint">{formatRelative(story.publishedAt)}</span>
+        <SponsorshipLabel story={story} />
       </div>
       <h3 className="mt-1.5 text-balance font-display text-[1.2rem] leading-[1.25] text-paper group-hover:text-signal">
         <Link href={`/news/${story.slug}`} className="after:absolute after:inset-0">

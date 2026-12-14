@@ -2,14 +2,15 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Eye, Plus, Save, Send, ShieldCheck, X } from 'lucide-react';
 import { ASSET_META } from '@/lib/content/assets';
 import { storyCategories } from '@/lib/content/stories';
 import { formatDateTime } from '@/lib/format';
+import { EditorAiPanel } from '@/components/studio/editor-ai-panel';
 import { PublicationFee } from '@/components/solana/publication-fee';
-import { PumpFunPanel } from '@/components/solana/pumpfun-panel';
 import { TokenAssociation } from '@/components/solana/token-association';
+import { TokenLaunchEntry } from '@/components/solana/token-launch-entry';
 import type {
   Article,
   ArticleCorrection,
@@ -19,7 +20,10 @@ import type {
   ArticleStatus,
   ArticleToken,
   BackendMode,
+  PublicationReview,
+  PublicationType,
 } from '@/lib/publishing/types';
+import { publicationTypeLabels, publicationTypes } from '@/lib/publishing/types';
 import type { PublicSolanaConfig } from '@/lib/solana/types';
 import { parseArticleBody } from '@/lib/publishing/validation';
 import type { StoryCategory, Verification } from '@/lib/types';
@@ -51,10 +55,12 @@ export function StoryEditor({
   article,
   backend,
   solanaConfig,
+  events = [],
 }: {
   article?: Article;
   backend: BackendMode;
   solanaConfig: PublicSolanaConfig;
+  events?: { slug: string; title: string; state: string }[];
 }) {
   const router = useRouter();
   const [articleId, setArticleId] = useState(article?.id);
@@ -71,7 +77,7 @@ export function StoryEditor({
   const [eventSlug, setEventSlug] = useState(article?.eventSlug ?? '');
   const [developing, setDeveloping] = useState(article?.developing ?? false);
   const [featured, setFeatured] = useState(article?.featured ?? false);
-  const [sponsored, setSponsored] = useState(article?.sponsored ?? false);
+  const sponsored = false;
   const [sources, setSources] = useState<SourceDraft[]>(
     article?.sources.length
       ? article.sources.map(toSourceDraft)
@@ -85,13 +91,31 @@ export function StoryEditor({
   const [retraction, setRetraction] = useState<ArticleRetraction | undefined>(
     article?.retraction,
   );
+  const [publicationType, setPublicationType] = useState<PublicationType>(
+    article?.publicationType ?? 'news_report',
+  );
+  const [tags, setTags] = useState((article?.tags ?? []).join(', '));
+  const [featuredImageUrl, setFeaturedImageUrl] = useState(article?.featuredImageUrl ?? '');
+  const [seoTitle, setSeoTitle] = useState(article?.seoTitle ?? '');
+  const [seoDescription, setSeoDescription] = useState(article?.seoDescription ?? '');
+  const [authorNotes, setAuthorNotes] = useState(article?.authorNotes ?? '');
+  const [reviewNote, setReviewNote] = useState(article?.reviewNote ?? '');
+  const [reviews, setReviews] = useState<PublicationReview[]>(article?.reviews ?? []);
+  const [submittedAt, setSubmittedAt] = useState(article?.submittedAt);
 
   const [preview, setPreview] = useState(false);
-  const [busy, setBusy] = useState<'save' | 'publish' | 'correction' | 'retract' | null>(null);
+  const [busy, setBusy] = useState<
+    'save' | 'publish' | 'correction' | 'retract' | 'submit' | 'archive' | null
+  >(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'unsaved' | 'saving' | 'saved' | 'failed'>(
+    'idle',
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const lastSavedRef = useRef<string>('');
+  const hydratedRef = useRef(false);
 
   const [correctionSummary, setCorrectionSummary] = useState('');
   const [correctionOriginal, setCorrectionOriginal] = useState('');
@@ -136,6 +160,15 @@ export function StoryEditor({
     body,
     category,
     verification,
+    publicationType,
+    tags: tags
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean),
+    ...(featuredImageUrl.trim() ? { featuredImageUrl: featuredImageUrl.trim() } : {}),
+    ...(seoTitle.trim() ? { seoTitle: seoTitle.trim() } : {}),
+    ...(seoDescription.trim() ? { seoDescription: seoDescription.trim() } : {}),
+    ...(authorNotes.trim() ? { authorNotes: authorNotes.trim() } : {}),
     sources: sources.filter(isFilledSource).map((source) => ({
       publisher: source.publisher,
       title: source.title,
@@ -148,9 +181,12 @@ export function StoryEditor({
     sponsored,
   });
 
-  const persist = async (): Promise<Article | null> => {
+  const serialised = JSON.stringify(toPayload());
+
+  const persist = async ({ silent = false }: { silent?: boolean } = {}): Promise<Article | null> => {
     setError(null);
     setFieldErrors({});
+    if (!silent) setSaveState('saving');
     const { ok, payload } = await apiRequest(
       articleId ? `/api/studio/articles/${articleId}` : '/api/studio/articles',
       {
@@ -160,6 +196,7 @@ export function StoryEditor({
       },
     );
     if (!ok || !payload.article) {
+      setSaveState('failed');
       setError(payload.error ?? 'Could not save the draft.');
       setFieldErrors(payload.fields ?? {});
       return null;
@@ -173,7 +210,12 @@ export function StoryEditor({
     setVerification(saved.verification);
     setCorrections(saved.corrections);
     setTokens(saved.tokens);
+    setReviews(saved.reviews ?? []);
+    setReviewNote(saved.reviewNote ?? '');
+    setSubmittedAt(saved.submittedAt);
     if (saved.retraction) setRetraction(saved.retraction);
+    lastSavedRef.current = serialised;
+    setSaveState('saved');
     setSavedAt(
       new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
     );
@@ -183,9 +225,49 @@ export function StoryEditor({
     return saved;
   };
 
+  const autosave = async () => {
+    if (busy !== null) return;
+    setSaveState('saving');
+    setBusy('save');
+    try {
+      await persist({ silent: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      lastSavedRef.current = serialised;
+      return;
+    }
+    if (!articleId) return;
+    if (serialised === lastSavedRef.current) return;
+    setSaveState('unsaved');
+    if (status !== 'draft' && status !== 'rejected') return;
+    const timer = window.setTimeout(() => {
+      void autosave();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+    // Autosave is intentionally keyed on the serialised payload only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serialised, articleId, status]);
+
+  useEffect(() => {
+    if (!articleId || serialised === lastSavedRef.current) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [serialised, articleId]);
+
   const save = async () => {
     setBusy('save');
     setNotice(null);
+    setSaveState('saving');
     try {
       const saved = await persist();
       if (saved) setNotice('Draft saved. Only you can see it.');
@@ -213,6 +295,54 @@ export function StoryEditor({
       setPublishedAt(payload.article.publishedAt);
       setSlug(payload.article.slug);
       setNotice('Published. The story is live on the wire.');
+      router.refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submitForReview = async () => {
+    setBusy('submit');
+    setNotice(null);
+    try {
+      const saved = await persist();
+      if (!saved) return;
+      const { ok, payload } = await apiRequest(
+        `/api/studio/articles/${saved.id}/submit`,
+        { method: 'POST' },
+      );
+      if (!ok || !payload.article) {
+        setError(payload.error ?? 'Could not submit the publication for review.');
+        setFieldErrors(payload.fields ?? {});
+        return;
+      }
+      setStatus(payload.article.status);
+      setSubmittedAt(payload.article.submittedAt);
+      setNotice('Submitted. An editor can now review the publication.');
+      router.refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const archive = async () => {
+    if (!articleId) return;
+    if (!window.confirm('Archive this publication? It will leave the public wire but stay in your record.')) {
+      return;
+    }
+    setBusy('archive');
+    setError(null);
+    try {
+      const { ok, payload } = await apiRequest(
+        `/api/studio/articles/${articleId}/archive`,
+        { method: 'POST' },
+      );
+      if (!ok || !payload.article) {
+        setError(payload.error ?? 'Could not archive the publication.');
+        return;
+      }
+      setStatus(payload.article.status);
+      setNotice('Archived. The record is retained but no longer public.');
       router.refresh();
     } finally {
       setBusy(null);
@@ -349,9 +479,19 @@ export function StoryEditor({
             {isPublished ? 'Edit the published record.' : articleId ? 'Continue the draft.' : 'Start a new story.'}
           </h1>
           <p className="mt-2 font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">
-            {savedAt ? `Saved ${savedAt}` : articleId ? 'Not changed this session' : 'Unsaved draft'} ·{' '}
-            {words} words · {sources.filter((source) => source.publisher.trim()).length} sources ·{' '}
-            {backend === 'supabase' ? 'Supabase' : 'Local dev'}
+            {saveState === 'saving'
+              ? 'Saving…'
+              : saveState === 'failed'
+                ? 'Save failed'
+                : saveState === 'unsaved'
+                  ? 'Unsaved changes'
+                  : savedAt
+                    ? `Saved ${savedAt}`
+                    : articleId
+                      ? 'No changes this session'
+                      : 'Unsaved draft'}{' '}
+            · {words} words · {sources.filter((source) => source.publisher.trim()).length}{' '}
+            sources · {backend === 'supabase' ? 'MOSPHER cloud' : 'Preview'}
           </p>
         </div>
 
@@ -373,15 +513,33 @@ export function StoryEditor({
           >
             <Save size={13} /> {busy === 'save' ? 'Saving…' : 'Save'}
           </button>
-          <button
-            type="button"
-            onClick={publish}
-            disabled={!ready || busy !== null}
-            className="btn btn-signal h-9 px-3 text-[11px] disabled:cursor-not-allowed disabled:opacity-40"
-            title={ready ? 'Publish this story' : 'Complete the checklist first'}
-          >
-            <Send size={13} /> {busy === 'publish' ? 'Publishing…' : isPublished ? 'Update' : 'Publish'}
-          </button>
+          {(status === 'draft' || status === 'rejected') && (
+            <button
+              type="button"
+              onClick={submitForReview}
+              disabled={!ready || busy !== null}
+              className="btn btn-outline h-9 px-3 text-[11px] disabled:cursor-not-allowed disabled:opacity-40"
+              title={ready ? 'Send to an editor for review' : 'Complete the checklist first'}
+            >
+              <ShieldCheck size={13} /> {busy === 'submit' ? 'Submitting…' : 'Submit for review'}
+            </button>
+          )}
+          {(status === 'draft' || status === 'rejected') && (
+            <button
+              type="button"
+              onClick={publish}
+              disabled={!ready || busy !== null}
+              className="btn btn-signal h-9 px-3 text-[11px] disabled:cursor-not-allowed disabled:opacity-40"
+              title={ready ? 'Publish this story' : 'Complete the checklist first'}
+            >
+              <Send size={13} /> {busy === 'publish' ? 'Publishing…' : 'Publish'}
+            </button>
+          )}
+          {isPublished && (
+            <Link href={`/news/${slug}`} className="btn btn-signal h-9 px-3 text-[11px]">
+              <Eye size={13} /> View live
+            </Link>
+          )}
         </div>
       </div>
 
@@ -417,10 +575,62 @@ export function StoryEditor({
           <span>{publishedAt ? formatDateTime(publishedAt) : 'Published'}</span>
           <span className="text-line-strong">·</span>
           <span>{verification}</span>
+          <button
+            type="button"
+            onClick={archive}
+            disabled={busy !== null}
+            className="ml-auto text-faint underline decoration-line-strong underline-offset-2 hover:text-down disabled:opacity-50"
+          >
+            {busy === 'archive' ? 'Archiving…' : 'Archive'}
+          </button>
         </div>
       )}
 
-      <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+      {status === 'pending_review' && (
+        <div className="mt-5 border border-signal/35 bg-signal/[0.05] px-4 py-3">
+          <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-signal">
+            In editorial review
+          </p>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted">
+            Submitted {submittedAt ? formatDateTime(submittedAt) : 'for review'}. An editor will
+            approve, reject or request changes. You cannot approve your own publication.
+          </p>
+        </div>
+      )}
+
+      {status === 'draft' && reviewNote && (
+        <div className="mt-5 border border-signal/35 bg-signal/[0.05] px-4 py-3">
+          <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-signal">
+            Editor feedback
+          </p>
+          <p className="mt-1 text-[12px] leading-relaxed text-paper-dim">{reviewNote}</p>
+          <p className="mt-1.5 text-[10.5px] leading-relaxed text-faint">
+            Changes were requested. Revise the publication and submit it again when ready.
+          </p>
+        </div>
+      )}
+
+      {status === 'rejected' && (
+        <div className="mt-5 border border-down/40 bg-down/5 px-4 py-3">
+          <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-down">
+            Changes required
+          </p>
+          <p className="mt-1 text-[12px] leading-relaxed text-paper-dim">
+            {reviewNote || 'An editor rejected this submission. Revise the publication and submit it again.'}
+          </p>
+        </div>
+      )}
+
+      {status === 'archived' && (
+        <div className="mt-5 border border-line bg-panel/40 px-4 py-3">
+          <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-faint">Archived</p>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted">
+            This record is retained for the creator and editors but is no longer public.
+          </p>
+        </div>
+      )}
+
+      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
         <div className="min-w-0 border border-line bg-panel/20">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
             <span className="font-mono text-[8px] uppercase tracking-[0.14em] text-faint">
@@ -433,7 +643,18 @@ export function StoryEditor({
 
           {preview ? (
             <article className="p-5 sm:p-7">
-              <h1 className="font-display text-[clamp(1.8rem,3.2vw,2.6rem)] leading-[1.02] text-paper">
+              {featuredImageUrl.trim() && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={featuredImageUrl.trim()}
+                  alt=""
+                  className="mb-5 aspect-[16/9] w-full border border-line object-cover"
+                />
+              )}
+              <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-signal">
+                {publicationTypeLabels[publicationType]}
+              </p>
+              <h1 className="mt-2 font-display text-[clamp(1.8rem,3.2vw,2.6rem)] leading-[1.02] text-paper">
                 {title || 'Untitled story'}
               </h1>
               <p className="mt-3 border-b border-line pb-4 text-[14px] leading-relaxed text-muted">
@@ -444,6 +665,11 @@ export function StoryEditor({
                 Preview · {assets.join(' · ') || 'no assets linked'} ·{' '}
                 {sources.filter((source) => source.publisher.trim()).length} sources
               </p>
+              {tags.trim() && (
+                <p className="mt-2 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+                  {tags}
+                </p>
+              )}
             </article>
           ) : (
             <div className="p-4 sm:p-5">
@@ -477,7 +703,7 @@ export function StoryEditor({
               />
               {fieldErrors.dek && <p className="mt-1 text-[11px] text-down">{fieldErrors.dek}</p>}
 
-              <div className="mt-4 grid gap-3 border-y border-line py-3 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-3 border-y border-line py-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="story-category" className="label">
                     Desk
@@ -515,6 +741,57 @@ export function StoryEditor({
                 </div>
               </div>
 
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="story-type" className="label">
+                    Publication type
+                  </label>
+                  <select
+                    id="story-type"
+                    value={publicationType}
+                    onChange={(event) =>
+                      setField(setPublicationType, event.target.value as PublicationType)
+                    }
+                    className="input h-8 py-0 text-[11px]"
+                  >
+                    {publicationTypes.map((type) => (
+                      <option key={type} value={type} className="bg-ink">
+                        {publicationTypeLabels[type]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="story-tags" className="label">
+                    Tags
+                  </label>
+                  <input
+                    id="story-tags"
+                    value={tags}
+                    onChange={(event) => setField(setTags, event.target.value)}
+                    placeholder="validators, payments, policy"
+                    className="input h-8 py-0 text-[11px]"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <label htmlFor="story-image" className="label">
+                  Featured image URL
+                </label>
+                <input
+                  id="story-image"
+                  value={featuredImageUrl}
+                  onChange={(event) => setField(setFeaturedImageUrl, event.target.value)}
+                  placeholder="https://… or /api/media/…"
+                  aria-invalid={Boolean(fieldErrors.featuredImageUrl)}
+                  className="input h-8 py-0 text-[11px]"
+                />
+                {fieldErrors.featuredImageUrl && (
+                  <p className="mt-1 text-[11px] text-down">{fieldErrors.featuredImageUrl}</p>
+                )}
+              </div>
+
               <label htmlFor="story-body" className="sr-only">
                 Story body
               </label>
@@ -530,25 +807,93 @@ export function StoryEditor({
               />
               {fieldErrors.body && <p className="mt-1 text-[11px] text-down">{fieldErrors.body}</p>}
 
-              <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+              <details className="mt-4 border-t border-line pt-3">
+                <summary className="cursor-pointer font-mono text-[8px] uppercase tracking-[0.14em] text-faint hover:text-paper">
+                  SEO and author notes
+                </summary>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="story-seo-title" className="label">
+                      SEO title
+                    </label>
+                    <input
+                      id="story-seo-title"
+                      value={seoTitle}
+                      onChange={(event) => setField(setSeoTitle, event.target.value)}
+                      placeholder={title || 'Defaults to the headline'}
+                      aria-invalid={Boolean(fieldErrors.seoTitle)}
+                      className="input h-8 py-0 text-[11px]"
+                    />
+                    {fieldErrors.seoTitle && (
+                      <p className="mt-1 text-[11px] text-down">{fieldErrors.seoTitle}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label htmlFor="story-seo-description" className="label">
+                      SEO description
+                    </label>
+                    <input
+                      id="story-seo-description"
+                      value={seoDescription}
+                      onChange={(event) => setField(setSeoDescription, event.target.value)}
+                      placeholder={dek || 'Defaults to the standfirst'}
+                      aria-invalid={Boolean(fieldErrors.seoDescription)}
+                      className="input h-8 py-0 text-[11px]"
+                    />
+                    {fieldErrors.seoDescription && (
+                      <p className="mt-1 text-[11px] text-down">{fieldErrors.seoDescription}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <label htmlFor="story-notes" className="label">
+                    Author notes · private
+                  </label>
+                  <textarea
+                    id="story-notes"
+                    rows={3}
+                    value={authorNotes}
+                    onChange={(event) => setField(setAuthorNotes, event.target.value)}
+                    placeholder="Working notes for you and the editor. Never shown on the public article."
+                    className="input min-h-[72px] py-2 text-[11px]"
+                  />
+                  {fieldErrors.authorNotes && (
+                    <p className="mt-1 text-[11px] text-down">{fieldErrors.authorNotes}</p>
+                  )}
+                </div>
+              </details>
+
+              <div className="mt-4 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="story-event" className="label">
-                    Linked event slug
+                    Linked event
                   </label>
-                  <input
+                  <select
                     id="story-event"
                     value={eventSlug}
                     onChange={(event) => setField(setEventSlug, event.target.value)}
-                    placeholder="december-macro-window"
                     className="input h-8 py-0 text-[11px]"
-                  />
+                  >
+                    <option value="" className="bg-ink">
+                      Not linked to an event
+                    </option>
+                    {events.map((event) => (
+                      <option key={event.slug} value={event.slug} className="bg-ink">
+                        {event.title} · {event.state}
+                      </option>
+                    ))}
+                    {eventSlug && !events.some((event) => event.slug === eventSlug) && (
+                      <option value={eventSlug} className="bg-ink">
+                        {eventSlug} (not found)
+                      </option>
+                    )}
+                  </select>
                 </div>
                 <fieldset className="flex flex-wrap items-end gap-x-4 gap-y-2 pb-1">
                   <legend className="sr-only">Story flags</legend>
                   {[
                     { label: 'Developing', checked: developing, set: setDeveloping },
                     { label: 'Featured', checked: featured, set: setFeatured },
-                    { label: 'Sponsored', checked: sponsored, set: setSponsored },
                   ].map((flag) => (
                     <label key={flag.label} className="flex items-center gap-1.5 text-[10.5px] text-muted">
                       <input
@@ -560,6 +905,12 @@ export function StoryEditor({
                       {flag.label}
                     </label>
                   ))}
+                  <Link
+                    href="/studio/payments"
+                    className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint hover:text-signal"
+                  >
+                    Sponsored labels are paid campaigns →
+                  </Link>
                 </fieldset>
               </div>
             </div>
@@ -705,6 +1056,23 @@ export function StoryEditor({
             </div>
           </section>
 
+          <EditorAiPanel
+            title={title}
+            dek={dek}
+            body={body}
+            sources={sources
+              .filter((source) => source.publisher.trim() || source.title.trim())
+              .map((source) => ({
+                publisher: source.publisher,
+                title: source.title,
+                ...(source.url.trim() ? { url: source.url.trim() } : {}),
+              }))}
+            assets={assets}
+            {...(articleId ? { articleId } : {})}
+            {...(slug ? { slug } : {})}
+            {...(eventSlug ? { eventSlug } : {})}
+          />
+
           <section className="border border-line">
             <div className="border-b border-line px-4 py-2.5">
               <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">
@@ -747,7 +1115,7 @@ export function StoryEditor({
 
           <TokenAssociation articleId={articleId} tokens={tokens} onChange={setTokens} />
 
-          <PumpFunPanel status={solanaConfig.pumpfun} />
+          <TokenLaunchEntry />
 
           {isPublished && (
             <section className="border border-line">
@@ -860,11 +1228,43 @@ export function StoryEditor({
             </section>
           )}
 
+          {reviews.length > 0 && (
+            <section className="border border-line">
+              <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+                <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">
+                  Editorial decisions
+                </h2>
+                <span className="font-mono text-[8px] uppercase text-faint">
+                  {reviews.length}
+                </span>
+              </div>
+              <ol className="divide-y divide-line">
+                {reviews.map((review) => (
+                  <li key={review.id} className="px-4 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-signal">
+                        {review.decision.replace('_', ' ')}
+                      </span>
+                      <time className="font-mono text-[8px] text-faint">
+                        {formatDateTime(review.createdAt)}
+                      </time>
+                    </div>
+                    {review.note && (
+                      <p className="mt-1.5 text-[10.5px] leading-relaxed text-paper-dim">
+                        {review.note}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           <div className="border border-line bg-panel/30 p-3">
             <p className="font-mono text-[8px] uppercase leading-relaxed tracking-[0.1em] text-faint">
               {backend === 'supabase'
-                ? 'Saved to Supabase Postgres. RLS only permits the signed-in creator to write this article.'
-                : 'Saved to the local development store. Configure Supabase to persist to Postgres with RLS.'}
+                ? 'Saved to your MOSPHER workspace. Only you can edit this article.'
+                : 'Saved to this preview workspace. Only you can edit this article.'}
             </p>
           </div>
         </aside>

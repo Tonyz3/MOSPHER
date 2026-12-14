@@ -65,6 +65,8 @@ export interface StoryToken {
 
 export interface Story {
   slug: string;
+  /** Persisted publication id. Absent on editorial fixtures. */
+  publicationId?: string;
   title: string;
   dek: string;
   category: StoryCategory;
@@ -81,6 +83,13 @@ export interface Story {
   eventSlug?: string;
   featured?: boolean;
   sponsored?: boolean;
+  /** Present only while a paid, approved campaign is active. */
+  sponsorshipPlacement?:
+    | 'homepage_featured'
+    | 'newsroom_featured'
+    | 'category_featured'
+    | 'trending_promotion';
+  sponsorshipCampaignId?: string;
   corrections?: Correction[];
   retraction?: Retraction;
   blocks: StoryBlock[];
@@ -132,6 +141,39 @@ export interface MarketSnapshot {
   updatedAt: string;
   global: MarketGlobal;
   /** Human-readable reason when the live request failed and sample data is shown. */
+  notice?: string;
+  /** Narrative and trending context; absent when CoinGecko could not be reached. */
+  intelligence?: MarketIntelligence;
+}
+
+/** A narrative exposed on the markets surface, backed by a CoinGecko category. */
+export interface MarketNarrative {
+  id: string;
+  label: string;
+  description: string;
+  /** Real category aggregate. `null` means CoinGecko did not return it. */
+  marketCap: number | null;
+  volume24h: number | null;
+  change24h: number | null;
+  topCoinIds: string[];
+}
+
+export interface MarketTrendingCoin {
+  id: string;
+  name: string;
+  symbol: string;
+  thumb?: string;
+  marketCapRank?: number | null;
+  priceUsd?: number | null;
+  change24h?: number | null;
+}
+
+export interface MarketIntelligence {
+  source: 'coingecko';
+  updatedAt: string;
+  trending: MarketTrendingCoin[];
+  narratives: MarketNarrative[];
+  /** Present when part of the intelligence payload was unavailable. */
   notice?: string;
 }
 

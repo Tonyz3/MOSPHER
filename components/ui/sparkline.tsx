@@ -17,7 +17,7 @@ export function Sparkline({
   area = true,
   label,
 }: SparklineProps) {
-  if (!data.length) return null;
+  if (data.length < 2) return null;
 
   const min = Math.min(...data);
   const max = Math.max(...data);

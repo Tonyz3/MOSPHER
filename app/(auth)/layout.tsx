@@ -4,7 +4,7 @@ import { Logo, LogoMark } from '@/components/brand/logo';
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1fr_1fr]">
+    <div className="grid grid-cols-1 min-h-dvh lg:grid-cols-[1fr_1fr]">
       <aside className="relative hidden overflow-hidden border-r border-line lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute inset-0 grid-overlay opacity-50" aria-hidden="true" />
         <div className="pointer-events-none absolute -left-40 top-1/3 h-[36rem] w-[36rem] rounded-full bg-[radial-gradient(circle,rgba(29,63,191,0.10),transparent_62%)]" aria-hidden="true" />

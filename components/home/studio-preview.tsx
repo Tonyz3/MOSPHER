@@ -2,7 +2,7 @@ import { Coins, FileText, LayoutDashboard, ShieldCheck } from 'lucide-react';
 
 export function StudioPreview() {
   return (
-    <div className="relative">
+    <div className="relative overflow-hidden">
       <div className="absolute -inset-6 -z-10 bg-[radial-gradient(circle_at_70%_20%,rgba(29,63,191,0.09),transparent_60%)]" />
       <div className="overflow-hidden border border-line bg-ink-raised shadow-[0_24px_80px_-40px_rgba(0,0,0,0.9)]">
         <div className="flex h-8 items-center gap-1.5 border-b border-line bg-panel/60 px-3">

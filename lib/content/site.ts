@@ -8,6 +8,7 @@ export const site = {
   email: 'desk@mospher.news',
   edition: 'Global edition',
   nav: [
+    { label: 'Discover', href: '/discover' },
     { label: 'Latest', href: '/news' },
     { label: 'Markets', href: '/markets' },
     { label: 'Bitcoin', href: '/topic/bitcoin' },
@@ -21,7 +22,9 @@ export const site = {
   ],
   footer: {
     read: [
+      { label: 'Discover', href: '/discover' },
       { label: 'Latest', href: '/news' },
+      { label: 'Search the record', href: '/search' },
       { label: 'Market snapshot', href: '/markets' },
       { label: 'Event tracker', href: '/events' },
       { label: 'Token discovery', href: '/markets#tokens' },

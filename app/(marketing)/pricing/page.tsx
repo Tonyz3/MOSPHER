@@ -124,8 +124,9 @@ export default function PricingPage() {
                   {['Reader', 'Pro', 'Newsroom'].map((name) => (
                     <th
                       key={name}
+                      id={name === 'Newsroom' ? 'newsroom' : undefined}
                       scope="col"
-                      className="px-4 py-3 text-center font-mono text-[9px] font-normal uppercase tracking-[0.14em] text-paper-dim"
+                      className="scroll-mt-28 px-4 py-3 text-center font-mono text-[9px] font-normal uppercase tracking-[0.14em] text-paper-dim"
                     >
                       {name}
                     </th>
@@ -155,7 +156,7 @@ export default function PricingPage() {
         </div>
       </section>
 
-      <section className="shell grid gap-10 py-14 lg:grid-cols-[0.75fr_1.25fr] lg:py-20">
+      <section className="shell grid grid-cols-1 gap-10 py-14 lg:grid-cols-[0.75fr_1.25fr] lg:py-20">
         <div>
           <span className="eyebrow eyebrow-signal">
             <span className="eyebrow-line" />

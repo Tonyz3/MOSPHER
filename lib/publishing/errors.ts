@@ -7,6 +7,7 @@ export type PublishingErrorCode =
   | 'PAYMENT_REQUIRED'
   | 'CONFIGURATION'
   | 'NOT_IMPLEMENTED'
+  | 'RATE_LIMITED'
   | 'UPSTREAM';
 
 /** Errors that are safe to return to the client with a useful message. */
@@ -38,5 +39,6 @@ const defaultStatus: Record<PublishingErrorCode, number> = {
   PAYMENT_REQUIRED: 402,
   CONFIGURATION: 503,
   NOT_IMPLEMENTED: 501,
+  RATE_LIMITED: 429,
   UPSTREAM: 502,
 };

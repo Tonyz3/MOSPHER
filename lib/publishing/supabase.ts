@@ -2,7 +2,14 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { PublishingError } from '@/lib/publishing/errors';
+import {
+  hasSupabaseServiceRole,
+  supabaseAnonKey,
+  supabaseServiceKey,
+  supabaseUrl,
+} from '@/lib/supabase/env';
 import { readMinutes, slugify } from '@/lib/publishing/validation';
+import { tokenUpsertPayload } from '@/lib/publishing/token-payload';
 import type {
   Article,
   ArticleInput,
@@ -13,24 +20,29 @@ import type {
 } from '@/lib/publishing/types';
 import type { StoryCategory, Verification } from '@/lib/types';
 
-const url = () => process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-const anonKey = () => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+const url = () => supabaseUrl();
+const anonKey = () => supabaseAnonKey();
 
 const PUBLICATION_SELECT = `
   id, creator_id, title, slug, dek, body, category, status, verification,
-  published_at, created_at, updated_at, event_slug, developing, featured,
-  sponsored, read_minutes, retracted_at, retraction_reason,
+  publication_type, tags, seo_title, seo_description, author_notes,
+  featured_image_url, published_at, created_at, updated_at, event_slug,
+  developing, featured, sponsored, read_minutes, retracted_at,
+  retraction_reason, submitted_at, reviewed_at, reviewed_by, review_note,
   author:profiles!publications_creator_id_fkey (
     id, username, display_name, bio, avatar_url, role, created_at,
-    wallet_address, wallet_verified_at
+    expertise, location, website_url, twitter_url, telegram_url, other_url,
+    verification, verified_at, featured
   ),
   sources ( id, publisher, title, url, position ),
   publication_assets ( assets ( symbol ) ),
   publication_tokens (
     relationship,
-    tokens ( mint_address, name, symbol, decimals, program, metadata_source, cluster, verified_at )
+    tokens ( mint_address, name, symbol, coingecko_id, decimals, program, metadata_source, cluster, verified_at )
   ),
-  corrections ( id, changed_at, summary, original_text, corrected_text )
+  corrections ( id, changed_at, summary, original_text, corrected_text ),
+  publication_revisions ( id, created_at, created_by, note, title, dek, body, status, verification ),
+  publication_reviews ( id, created_at, reviewer_id, decision, note )
 `;
 
 const PUBLICATION_SELECT_LEGACY = `
@@ -42,14 +54,40 @@ const PUBLICATION_SELECT_LEGACY = `
   ),
   sources ( id, publisher, title, url, position ),
   publication_assets ( assets ( symbol ) ),
+  publication_tokens (
+    relationship,
+    tokens ( mint_address, name, symbol, decimals, program, metadata_source, cluster, verified_at )
+  ),
   corrections ( id, changed_at, summary, original_text, corrected_text )
 `;
 
 const missingSchema = (error: { code?: string } | null) =>
-  error?.code === '42703' || error?.code === '42P01';
+  error?.code === '42703' || error?.code === '42P01' || error?.code === 'PGRST200';
+
+const assertReadyToPublish = (article: Article) => {
+  if (article.sources.length < 2) {
+    throw new PublishingError(
+      'VALIDATION',
+      'Attach at least two sources before publishing.',
+      422,
+      { sources: 'Two sources are required before publication.' },
+    );
+  }
+  if (article.assets.length < 1) {
+    throw new PublishingError('VALIDATION', 'Link at least one tracked asset before publishing.', 422, {
+      assets: 'One linked asset is required before publication.',
+    });
+  }
+  if (article.verification === 'corrected' && article.corrections.length === 0) {
+    throw new PublishingError('VALIDATION', 'A corrected story needs a correction record.');
+  }
+  if (article.verification === 'retracted' && !article.retraction) {
+    throw new PublishingError('VALIDATION', 'A retracted story needs a public reason.');
+  }
+};
 
 const PROFILE_SELECT =
-  'id, username, display_name, bio, avatar_url, role, created_at, wallet_address, wallet_verified_at';
+  'id, username, display_name, bio, avatar_url, role, created_at, expertise, location, website_url, twitter_url, telegram_url, other_url, verification, verified_at, featured, updated_at';
 const PROFILE_SELECT_LEGACY =
   'id, username, display_name, bio, avatar_url, role, created_at';
 
@@ -63,6 +101,16 @@ type ProfileRow = {
   created_at: string;
   wallet_address?: string | null;
   wallet_verified_at?: string | null;
+  expertise?: string | null;
+  location?: string | null;
+  website_url?: string | null;
+  twitter_url?: string | null;
+  telegram_url?: string | null;
+  other_url?: string | null;
+  verification?: string | null;
+  verified_at?: string | null;
+  featured?: boolean | null;
+  updated_at?: string | null;
 };
 
 type SourceRow = {
@@ -85,6 +133,7 @@ type TokenRow = {
   mint_address: string;
   name: string | null;
   symbol: string | null;
+  coingecko_id?: string | null;
   decimals: number | null;
   program: string | null;
   metadata_source: string | null;
@@ -97,6 +146,26 @@ type PublicationTokenRow = {
   tokens: TokenRow | null;
 };
 
+type RevisionRow = {
+  id: string;
+  created_at: string;
+  created_by: string | null;
+  note: string | null;
+  title: string;
+  dek: string | null;
+  body: string;
+  status: Article['status'];
+  verification: Verification;
+};
+
+type ReviewRow = {
+  id: string;
+  created_at: string;
+  reviewer_id: string | null;
+  decision: string;
+  note: string | null;
+};
+
 type PublicationRow = {
   id: string;
   creator_id: string;
@@ -107,6 +176,12 @@ type PublicationRow = {
   category: string;
   status: Article['status'];
   verification: Verification;
+  publication_type?: string | null;
+  tags?: string[] | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  author_notes?: string | null;
+  featured_image_url?: string | null;
   published_at: string | null;
   created_at: string;
   updated_at: string;
@@ -117,11 +192,17 @@ type PublicationRow = {
   read_minutes: number;
   retracted_at: string | null;
   retraction_reason: string | null;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
+  review_note?: string | null;
   author: ProfileRow | null;
   sources: SourceRow[] | null;
   publication_assets: { assets: { symbol: string } | null }[] | null;
   publication_tokens: PublicationTokenRow[] | null;
   corrections: CorrectionRow[] | null;
+  publication_revisions?: RevisionRow[] | null;
+  publication_reviews?: ReviewRow[] | null;
 };
 
 /** Anon client for public reads. RLS restricts it to published rows. */
@@ -149,18 +230,52 @@ export const supabaseServerClient = async () => {
   });
 };
 
-const profileFromRow = (row: ProfileRow, email?: string): PublishingProfile => ({
-  id: row.id,
+const profileFromRow = (row: ProfileRow, email?: string): PublishingProfile => ({  id: row.id,
   ...(email ? { email } : {}),
   username: row.username,
   displayName: row.display_name,
   bio: row.bio ?? '',
   ...(row.avatar_url ? { avatarUrl: row.avatar_url } : {}),
+  ...(row.expertise ? { expertise: row.expertise } : {}),
+  ...(row.location ? { location: row.location } : {}),
+  ...(row.website_url ? { websiteUrl: row.website_url } : {}),
+  ...(row.twitter_url ? { twitterUrl: row.twitter_url } : {}),
+  ...(row.telegram_url ? { telegramUrl: row.telegram_url } : {}),
+  ...(row.other_url ? { otherUrl: row.other_url } : {}),
   ...(row.wallet_address ? { walletAddress: row.wallet_address } : {}),
   ...(row.wallet_verified_at ? { walletVerifiedAt: row.wallet_verified_at } : {}),
   role: row.role === 'editor' ? 'editor' : 'creator',
+  verification: row.verification === 'verified' ? 'verified' : 'unverified',
+  ...(row.verified_at ? { verifiedAt: row.verified_at } : {}),
+  featured: Boolean(row.featured),
   createdAt: row.created_at,
+  ...(row.updated_at ? { updatedAt: row.updated_at } : {}),
 });
+
+/**
+ * `wallet_address` is deliberately not selectable by browser roles. The owner
+ * still needs it in the studio, so it is read through a security-definer RPC
+ * that filters on `auth.uid()`. A missing function (before the privacy
+ * migration is applied) simply leaves the wallet unset instead of failing the
+ * whole profile read.
+ */
+const withOwnWallet = async (
+  client: Awaited<ReturnType<typeof supabaseServerClient>>,
+  profile: PublishingProfile,
+): Promise<PublishingProfile> => {
+  const { data, error } = await client.rpc('own_wallet');
+  if (error || !data) return profile;
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { wallet_address?: string | null; wallet_verified_at?: string | null }
+    | null
+    | undefined;
+  if (!row?.wallet_address) return profile;
+  return {
+    ...profile,
+    walletAddress: row.wallet_address,
+    ...(row.wallet_verified_at ? { walletVerifiedAt: row.wallet_verified_at } : {}),
+  };
+};
 
 const rowToArticle = (row: PublicationRow): Article => {
   const sources: ArticleSource[] = [...(row.sources ?? [])]
@@ -182,6 +297,7 @@ const rowToArticle = (row: PublicationRow): Article => {
       mint: token.mint_address,
       ...(token.symbol ? { symbol: token.symbol } : {}),
       ...(token.name ? { name: token.name } : {}),
+      ...(token.coingecko_id ? { coingeckoId: token.coingecko_id } : {}),
       decimals: token.decimals ?? 0,
       program: token.program === 'token-2022' ? 'token-2022' : 'spl-token',
       metadataSource: token.metadata_source === 'metaplex' ? 'metaplex' : 'mint-only',
@@ -212,8 +328,40 @@ const rowToArticle = (row: PublicationRow): Article => {
         displayName: 'Unknown contributor',
         bio: '',
         role: 'creator',
+        verification: 'unverified',
+        featured: false,
         createdAt: row.created_at,
       };
+
+  const revisions = [...(row.publication_revisions ?? [])]
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .map((revision) => ({
+      id: revision.id,
+      createdAt: revision.created_at,
+      createdBy: revision.created_by ?? row.creator_id,
+      ...(revision.note ? { note: revision.note } : {}),
+      title: revision.title,
+      dek: revision.dek ?? '',
+      body: revision.body,
+      status: revision.status,
+      verification: revision.verification,
+    }));
+
+  const reviews = [...(row.publication_reviews ?? [])]
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .map((review) => ({
+      id: review.id,
+      publicationId: row.id,
+      reviewerId: review.reviewer_id ?? 'unknown',
+      decision:
+        review.decision === 'approved'
+          ? ('approved' as const)
+          : review.decision === 'rejected'
+            ? ('rejected' as const)
+            : ('changes_requested' as const),
+      note: review.note ?? '',
+      createdAt: review.created_at,
+    }));
 
   return {
     id: row.id,
@@ -222,6 +370,15 @@ const rowToArticle = (row: PublicationRow): Article => {
     dek: row.dek ?? '',
     body: row.body,
     category: row.category as StoryCategory,
+    publicationType:
+      row.publication_type === 'breaking_news' ||
+      row.publication_type === 'analysis' ||
+      row.publication_type === 'opinion' ||
+      row.publication_type === 'research' ||
+      row.publication_type === 'historical_report'
+        ? row.publication_type
+        : 'news_report',
+    tags: row.tags ?? [],
     verification: row.verification,
     status: row.status,
     author,
@@ -232,10 +389,20 @@ const rowToArticle = (row: PublicationRow): Article => {
     developing: row.developing,
     featured: row.featured,
     sponsored: row.sponsored,
+    ...(row.featured_image_url ? { featuredImageUrl: row.featured_image_url } : {}),
+    ...(row.seo_title ? { seoTitle: row.seo_title } : {}),
+    ...(row.seo_description ? { seoDescription: row.seo_description } : {}),
+    ...(row.author_notes ? { authorNotes: row.author_notes } : {}),
     corrections,
+    revisions,
+    reviews,
     ...(row.retracted_at && row.retraction_reason
       ? { retraction: { date: row.retracted_at, reason: row.retraction_reason } }
       : {}),
+    ...(row.review_note ? { reviewNote: row.review_note } : {}),
+    ...(row.reviewed_at ? { reviewedAt: row.reviewed_at } : {}),
+    ...(row.reviewed_by ? { reviewedBy: row.reviewed_by } : {}),
+    ...(row.submitted_at ? { submittedAt: row.submitted_at } : {}),
     readMinutes: row.read_minutes,
     ...(row.published_at ? { publishedAt: row.published_at } : {}),
     createdAt: row.created_at,
@@ -276,7 +443,7 @@ const profileForUser = async (
     console.error('Supabase profile read failed', error.message);
     throw new PublishingError('UPSTREAM', 'Could not read the creator profile.');
   }
-  if (data) return profileFromRow(data, user.email);
+  if (data) return withOwnWallet(client, profileFromRow(data, user.email));
 
   const metadata = user.user_metadata ?? {};
   const displayName =
@@ -288,24 +455,26 @@ const profileForUser = async (
       ? slugify(String(metadata.username)).replace(/-/g, '')
       : metadataUsername(user.email ?? 'creator', user.id);
 
-  const { data: created, error: insertError } = await client
+  const { error: insertError } = await client
     .from('profiles')
     .insert({
       id: user.id,
       username,
       display_name: displayName,
       bio: '',
-      role: 'creator',
-    })
-    .select(PROFILE_SELECT)
-    .single<ProfileRow>();
+    });
 
-  if (insertError || !created) {
-    console.error('Supabase profile insert failed', insertError?.message);
+  if (insertError) {
+    console.error('Supabase profile insert failed', insertError.message);
     throw new PublishingError(
       'CONFIGURATION',
-      'Signed in, but no creator profile exists. Apply the publishing migration (including the auth trigger) in Supabase.',
+      'You are signed in, but your creator profile could not be created. Please try again or contact support.',
     );
+  }
+  const { data: created, error: readError } = await readProfile();
+  if (readError || !created) {
+    console.error('Supabase profile re-read failed', readError?.message);
+    throw new PublishingError('UPSTREAM', 'Could not read the new creator profile.');
   }
   return profileFromRow(created, user.email);
 };
@@ -320,7 +489,17 @@ const authError = (message: string, code?: string) => {
   if (/email not confirmed/i.test(message)) {
     return new PublishingError('UNAUTHENTICATED', 'Confirm your email address, then sign in.');
   }
-  return new PublishingError('UPSTREAM', message || 'Authentication failed.');
+  if (/rate limit|too many/i.test(message)) {
+    return new PublishingError(
+      'RATE_LIMITED',
+      'Too many attempts. Wait a moment and try again.',
+    );
+  }
+  console.error('Authentication provider error', code ?? 'unknown', message);
+  return new PublishingError(
+    'UPSTREAM',
+    'We could not complete that request. Please try again.',
+  );
 };
 
 export const supabaseSignUp = async (
@@ -345,7 +524,7 @@ export const supabaseSignUp = async (
 
   if (error) throw authError(error.message, error.code);
   if (!data.user) {
-    throw new PublishingError('UPSTREAM', 'Supabase did not return a user.');
+    throw new PublishingError('UPSTREAM', 'Your account could not be created. Please try again.');
   }
   if (!data.session) {
     return { profile: null, requiresConfirmation: true };
@@ -381,7 +560,18 @@ export const supabaseCurrentProfile = async (): Promise<PublishingProfile | null
 
 export const supabaseUpdateProfile = async (
   userId: string,
-  input: { displayName: string; username: string; bio: string },
+  input: {
+    displayName: string;
+    username: string;
+    bio: string;
+    expertise?: string;
+    location?: string;
+    websiteUrl?: string;
+    twitterUrl?: string;
+    telegramUrl?: string;
+    otherUrl?: string;
+    avatarUrl?: string;
+  },
 ) => {
   const client = await supabaseServerClient();
   const { data, error } = await client
@@ -390,6 +580,13 @@ export const supabaseUpdateProfile = async (
       display_name: input.displayName,
       username: input.username,
       bio: input.bio,
+      expertise: input.expertise ?? null,
+      location: input.location ?? null,
+      website_url: input.websiteUrl ?? null,
+      twitter_url: input.twitterUrl ?? null,
+      telegram_url: input.telegramUrl ?? null,
+      other_url: input.otherUrl ?? null,
+      avatar_url: input.avatarUrl ?? null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', userId)
@@ -402,10 +599,16 @@ export const supabaseUpdateProfile = async (
         username: 'That username is already taken.',
       });
     }
+    if (missingSchema(error)) {
+      throw new PublishingError(
+        'CONFIGURATION',
+        'These profile fields are not available right now. Please try again later.',
+      );
+    }
     console.error('Supabase profile update failed', error.message);
     throw new PublishingError('UPSTREAM', 'Could not update the profile.');
   }
-  return profileFromRow(data);
+  return withOwnWallet(client, profileFromRow(data));
 };
 
 export const supabaseUpdateWallet = async (
@@ -438,7 +641,11 @@ export const supabaseUpdateWallet = async (
     console.error('Supabase wallet update failed', error.message);
     throw new PublishingError('UPSTREAM', 'Could not link the wallet.');
   }
-  return profileFromRow(data);
+  return {
+    ...profileFromRow(data),
+    walletAddress,
+    walletVerifiedAt: verifiedAt,
+  };
 };
 
 export const supabaseUnlinkWallet = async (userId: string) => {
@@ -457,17 +664,20 @@ export const supabaseUnlinkWallet = async (userId: string) => {
 };
 
 const serviceRoleClient = () => {
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const serviceKey = supabaseServiceKey();
   if (!url() || !serviceKey) {
     throw new PublishingError(
       'CONFIGURATION',
-      'This server-side write requires SUPABASE_SERVICE_ROLE_KEY. Verified wallets, token metadata and payments are written with the service role so a browser session cannot forge them.',
+      'This action could not be completed securely. Please try again later.',
     );
   }
   return createClient(url(), serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 };
+
+/** Server-only service client for owner-filtered discovery reads/writes. */
+export const supabaseServiceClient = () => serviceRoleClient();
 
 export const supabaseAttachArticleToken = async (
   userId: string,
@@ -479,21 +689,7 @@ export const supabaseAttachArticleToken = async (
 
   const { data: tokenRow, error: tokenError } = await service
     .from('tokens')
-    .upsert(
-      {
-        chain: 'solana',
-        mint_address: token.mint,
-        name: token.name ?? null,
-        symbol: token.symbol ?? null,
-        source: 'mospher-verified',
-        decimals: token.decimals,
-        program: token.program,
-        metadata_source: token.metadataSource,
-        cluster: token.cluster,
-        verified_at: token.verifiedAt,
-      },
-      { onConflict: 'mint_address' },
-    )
+    .upsert(tokenUpsertPayload(token), { onConflict: 'mint_address' })
     .select('id')
     .single<{ id: string }>();
   if (tokenError || !tokenRow) {
@@ -669,18 +865,30 @@ const insertPublication = async (
         dek: input.dek,
         body: input.body,
         category: input.category,
+        publication_type: input.publicationType ?? 'news_report',
+        tags: input.tags ?? [],
         status: 'draft',
         verification: input.verification,
         event_slug: input.eventSlug ?? null,
         developing: input.developing,
         featured: input.featured,
         sponsored: input.sponsored,
+        featured_image_url: input.featuredImageUrl ?? null,
+        seo_title: input.seoTitle ?? null,
+        seo_description: input.seoDescription ?? null,
+        author_notes: input.authorNotes ?? null,
         read_minutes: readMinutes(input.body),
       })
       .select('id')
       .single<{ id: string }>();
 
     if (!error && data) return data.id;
+    if (error?.code === '42703') {
+      throw new PublishingError(
+        'CONFIGURATION',
+        'Saving publications is not available right now. Please try again later.',
+      );
+    }
     if (error?.code !== '23505') {
       console.error('Supabase publication insert failed', error?.message);
       throw new PublishingError('UPSTREAM', 'Could not create the draft.');
@@ -699,6 +907,34 @@ export const supabaseCreateArticle = async (userId: string, input: ArticleInput)
     throw error;
   }
   return supabaseGetArticle(userId, id);
+};
+
+const insertRevision = async (
+  client: Awaited<ReturnType<typeof supabaseServerClient>>,
+  article: Article,
+  userId: string,
+  note?: string,
+) => {
+  const { error } = await client.from('publication_revisions').insert({
+    publication_id: article.id,
+    created_by: userId,
+    note: note ?? null,
+    title: article.title,
+    dek: article.dek,
+    body: article.body,
+    status: article.status,
+    verification: article.verification,
+  });
+  if (error) {
+    if (missingSchema(error)) {
+      throw new PublishingError(
+        'CONFIGURATION',
+        'Editing a published story is not available right now. Please try again later.',
+      );
+    }
+    console.error('Supabase publication revision insert failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not preserve the publication revision.');
+  }
 };
 
 export const supabaseUpdateArticle = async (
@@ -725,6 +961,10 @@ export const supabaseUpdateArticle = async (
     );
   }
 
+  if (current.status !== 'draft') {
+    await insertRevision(client, current, userId, 'Publication updated');
+  }
+
   const { error } = await client
     .from('publications')
     .update({
@@ -732,11 +972,17 @@ export const supabaseUpdateArticle = async (
       dek: input.dek,
       body: input.body,
       category: input.category,
+      publication_type: input.publicationType ?? 'news_report',
+      tags: input.tags ?? [],
       verification: input.verification,
       event_slug: input.eventSlug ?? null,
       developing: input.developing,
       featured: input.featured,
       sponsored: input.sponsored,
+      featured_image_url: input.featuredImageUrl ?? null,
+      seo_title: input.seoTitle ?? null,
+      seo_description: input.seoDescription ?? null,
+      author_notes: input.authorNotes ?? null,
       read_minutes: readMinutes(input.body),
       updated_at: new Date().toISOString(),
     })
@@ -744,6 +990,12 @@ export const supabaseUpdateArticle = async (
     .eq('creator_id', userId);
 
   if (error) {
+    if (missingSchema(error)) {
+      throw new PublishingError(
+        'CONFIGURATION',
+        'Saving publications is not available right now. Please try again later.',
+      );
+    }
     console.error('Supabase publication update failed', error.message);
     throw new PublishingError('UPSTREAM', 'Could not save the draft.');
   }
@@ -754,25 +1006,9 @@ export const supabaseUpdateArticle = async (
 export const supabasePublishArticle = async (userId: string, articleId: string) => {
   const client = await supabaseServerClient();
   const current = await supabaseGetArticle(userId, articleId);
-  if (current.sources.length < 2) {
-    throw new PublishingError(
-      'VALIDATION',
-      'Attach at least two sources before publishing.',
-      422,
-      { sources: 'Two sources are required before publication.' },
-    );
-  }
-  if (current.assets.length < 1) {
-    throw new PublishingError('VALIDATION', 'Link at least one tracked asset before publishing.', 422, {
-      assets: 'One linked asset is required before publication.',
-    });
-  }
-  if (current.verification === 'corrected' && current.corrections.length === 0) {
-    throw new PublishingError('VALIDATION', 'A corrected story needs a correction record.');
-  }
-  if (current.verification === 'retracted' && !current.retraction) {
-    throw new PublishingError('VALIDATION', 'A retracted story needs a public reason.');
-  }
+  assertReadyToPublish(current);
+
+  await insertRevision(client, current, userId, 'Published');
 
   const { error } = await client
     .from('publications')
@@ -814,6 +1050,7 @@ export const supabaseAddCorrection = async (
     console.error('Supabase correction insert failed', correctionError.message);
     throw new PublishingError('UPSTREAM', 'Could not record the correction.');
   }
+  await insertRevision(client, current, userId, 'Correction recorded');
   const { error } = await client
     .from('publications')
     .update({ verification: 'corrected', updated_at: now })
@@ -875,6 +1112,226 @@ export const supabaseListPublished = async () => {
   return (data ?? []).map(rowToArticle);
 };
 
+export const supabaseSubmitArticle = async (userId: string, articleId: string) => {
+  const client = await supabaseServerClient();
+  const current = await supabaseGetArticle(userId, articleId);
+  if (current.status === 'published') {
+    throw new PublishingError('VALIDATION', 'This publication is already live.');
+  }
+  if (current.status === 'pending_review') {
+    throw new PublishingError('VALIDATION', 'This publication is already in the review queue.');
+  }
+  if (current.status === 'archived') {
+    throw new PublishingError('VALIDATION', 'Restore the publication before submitting it.');
+  }
+  assertReadyToPublish(current);
+
+  const now = new Date().toISOString();
+  const { error } = await client
+    .from('publications')
+    .update({ status: 'pending_review', submitted_at: now, updated_at: now })
+    .eq('id', articleId)
+    .eq('creator_id', userId);
+  if (error) {
+    console.error('Supabase publication submit failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not submit the publication for review.');
+  }
+  return supabaseGetArticle(userId, articleId);
+};
+
+export const supabaseGetArticleForReview = async (_reviewerId: string, articleId: string) => {
+  const client = await supabaseServerClient();
+  const article = await selectArticle(client, 'id', articleId);
+  if (!article) throw new PublishingError('NOT_FOUND', 'That publication no longer exists.');
+  return article;
+};
+
+export const supabaseListPendingReview = async (_reviewerId: string) => {
+  const client = await supabaseServerClient();
+  const run = (select: string) =>
+    client
+      .from('publications')
+      .select(select)
+      .eq('status', 'pending_review')
+      .order('submitted_at', { ascending: true })
+      .returns<PublicationRow[]>();
+
+  let { data, error } = await run(PUBLICATION_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PUBLICATION_SELECT_LEGACY));
+  }
+  if (error) {
+    console.error('Supabase review queue read failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not read the review queue.');
+  }
+  return (data ?? []).map(rowToArticle);
+};
+
+export const supabaseReviewArticle = async (
+  reviewerId: string,
+  articleId: string,
+  decision: 'approved' | 'rejected' | 'changes_requested',
+  note: string,
+) => {
+  const client = await supabaseServerClient();
+  const current = await supabaseGetArticleForReview(reviewerId, articleId);
+  if (current.author.id === reviewerId) {
+    throw new PublishingError('FORBIDDEN', 'Editors cannot review their own publication.');
+  }
+  if (current.status !== 'pending_review') {
+    throw new PublishingError(
+      'VALIDATION',
+      'Only publications in the review queue can receive a decision.',
+    );
+  }
+  if (decision === 'approved') assertReadyToPublish(current);
+
+  const now = new Date().toISOString();
+  const { error: reviewError } = await client.from('publication_reviews').insert({
+    publication_id: articleId,
+    reviewer_id: reviewerId,
+    decision,
+    note,
+  });
+  if (reviewError) {
+    console.error('Supabase review insert failed', reviewError.message);
+    throw new PublishingError('UPSTREAM', 'Could not record the editorial decision.');
+  }
+
+  await insertRevision(client, current, reviewerId, `Review: ${decision}`);
+
+  const nextStatus = decision === 'approved' ? 'published' : decision === 'rejected' ? 'rejected' : 'draft';
+  const { error } = await client
+    .from('publications')
+    .update({
+      status: nextStatus,
+      review_note: note,
+      reviewed_at: now,
+      reviewed_by: reviewerId,
+      ...(decision === 'approved'
+        ? { published_at: current.publishedAt ?? now }
+        : {}),
+      updated_at: now,
+    })
+    .eq('id', articleId);
+  if (error) {
+    console.error('Supabase review state update failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not apply the editorial decision.');
+  }
+  return supabaseGetArticleForReview(reviewerId, articleId);
+};
+
+export const supabaseArchiveArticle = async (userId: string, articleId: string) => {
+  const client = await supabaseServerClient();
+  const profile = await supabaseCurrentProfile();
+  const isEditor = profile?.role === 'editor';
+  const current = isEditor
+    ? await supabaseGetArticleForReview(userId, articleId)
+    : await supabaseGetArticle(userId, articleId);
+  if (!isEditor && current.author.id !== userId) {
+    throw new PublishingError('FORBIDDEN', 'You can only archive your own publications.');
+  }
+  if (current.status !== 'published' && current.status !== 'pending_review') {
+    throw new PublishingError(
+      'VALIDATION',
+      'Only published or in-review publications can be archived.',
+    );
+  }
+  const now = new Date().toISOString();
+  const { error } = await client
+    .from('publications')
+    .update({ status: 'archived', updated_at: now })
+    .eq('id', articleId);
+  if (error) {
+    console.error('Supabase archive failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not archive the publication.');
+  }
+  return supabaseGetArticleForReview(userId, articleId);
+};
+
+export const supabaseDeleteArticle = async (userId: string, articleId: string) => {
+  const client = await supabaseServerClient();
+  const current = await supabaseGetArticle(userId, articleId);
+  if (current.status !== 'draft' && current.status !== 'rejected') {
+    throw new PublishingError(
+      'VALIDATION',
+      'Only drafts and rejected submissions can be deleted. Archive a published record instead.',
+    );
+  }
+  const { error } = await client
+    .from('publications')
+    .delete()
+    .eq('id', articleId)
+    .eq('creator_id', userId);
+  if (error) {
+    console.error('Supabase publication delete failed', error.message);
+    throw new PublishingError('UPSTREAM', 'Could not delete the draft.');
+  }
+  return { id: articleId };
+};
+
+export const supabaseListCreators = async (): Promise<PublishingProfile[]> => {
+  const client = supabasePublicClient();
+  const run = (select: string) =>
+    client
+      .from('profiles')
+      .select(select)
+      .order('created_at', { ascending: true })
+      .returns<ProfileRow[]>();
+
+  let { data, error } = await run(PROFILE_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PROFILE_SELECT_LEGACY));
+  }
+  if (error) {
+    console.error('Supabase creator directory read failed', error.message);
+    return [];
+  }
+  return (data ?? []).map((row) => profileFromRow(row));
+};
+
+export const supabaseGetCreatorByUsername = async (username: string) => {
+  const client = supabasePublicClient();
+  const run = (select: string) =>
+    client
+      .from('profiles')
+      .select(select)
+      .ilike('username', username)
+      .maybeSingle<ProfileRow>();
+
+  let { data, error } = await run(PROFILE_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PROFILE_SELECT_LEGACY));
+  }
+  if (error) {
+    console.error('Supabase creator profile read failed', error.message);
+    return null;
+  }
+  return data ? profileFromRow(data) : null;
+};
+
+export const supabaseListPublishedByCreatorId = async (creatorId: string) => {
+  const client = supabasePublicClient();
+  const run = (select: string) =>
+    client
+      .from('publications')
+      .select(select)
+      .eq('creator_id', creatorId)
+      .eq('status', 'published')
+      .order('published_at', { ascending: false })
+      .returns<PublicationRow[]>();
+
+  let { data, error } = await run(PUBLICATION_SELECT);
+  if (error && missingSchema(error)) {
+    ({ data, error } = await run(PUBLICATION_SELECT_LEGACY));
+  }
+  if (error) {
+    console.error('Supabase creator publication read failed', error.message);
+    return [];
+  }
+  return (data ?? []).map(rowToArticle);
+};
+
 export const supabaseGetPublishedBySlug = async (slug: string) => {
   const client = supabasePublicClient();
   const run = (select: string) =>
@@ -894,4 +1351,82 @@ export const supabaseGetPublishedBySlug = async (slug: string) => {
     return null;
   }
   return data ? rowToArticle(data) : null;
+};
+
+export type PublicationViewRow = {
+  publication_id: string;
+  visitor_hash: string;
+  viewed_at: string;
+};
+
+export const supabaseServiceRoleAvailable = () => hasSupabaseServiceRole();
+
+/**
+ * Writes are deliberately server-only. The visitor hash is computed before it
+ * reaches this layer; no IP address or raw user agent is stored.
+ */
+export const supabaseRecordPublicationView = async (input: {
+  publicationId: string;
+  slug: string;
+  visitorHash: string;
+  viewedAt: string;
+  viewDate: string;
+}) => {
+  if (!supabaseServiceRoleAvailable()) return false;
+  const client = serviceRoleClient();
+  const { error } = await client.from('publication_views').upsert(
+    {
+      publication_id: input.publicationId,
+      slug: input.slug,
+      visitor_hash: input.visitorHash,
+      viewed_at: input.viewedAt,
+      view_date: input.viewDate,
+    },
+    { onConflict: 'publication_id,visitor_hash,view_date', ignoreDuplicates: true },
+  );
+  if (error) {
+    if (!missingSchema(error)) {
+      console.error('Supabase view insert failed', error.message);
+    }
+    return false;
+  }
+  return true;
+};
+
+export const supabaseListPublicationViews = async (articleIds: string[]) => {
+  if (articleIds.length === 0) return [];
+  const client = await supabaseServerClient();
+  const { data, error } = await client
+    .from('publication_views')
+    .select('publication_id, visitor_hash, viewed_at')
+    .in('publication_id', articleIds)
+    .returns<PublicationViewRow[]>();
+  if (error) {
+    if (!missingSchema(error)) {
+      console.error('Supabase view read failed', error.message);
+    }
+    return null;
+  }
+  return data ?? [];
+};
+
+/**
+ * Discovery reads aggregate views across publications the reader does not own.
+ * That requires the service role because the RLS policy is owner-only.
+ */
+export const supabaseDiscoveryViewTotals = async (publicationIds: string[]) => {
+  if (!supabaseServiceRoleAvailable() || publicationIds.length === 0) return null;
+  const client = serviceRoleClient();
+  const { data, error } = await client
+    .from('publication_views')
+    .select('publication_id, visitor_hash, viewed_at')
+    .in('publication_id', publicationIds)
+    .returns<PublicationViewRow[]>();
+  if (error) {
+    if (!missingSchema(error)) {
+      console.error('Supabase discovery view read failed', error.message);
+    }
+    return null;
+  }
+  return data ?? [];
 };

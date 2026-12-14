@@ -13,7 +13,7 @@ const toneClass: Record<Verification, string> = {
 
 export function StandardsLadder() {
   return (
-    <ol className="grid border-t border-line sm:grid-cols-2 lg:grid-cols-5">
+    <ol className="grid grid-cols-1 border-t border-line sm:grid-cols-2 lg:grid-cols-5">
       {order.map((status, index) => {
         const meta = verificationMeta[status];
         return (

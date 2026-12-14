@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { ArrowUpRight, Gauge } from 'lucide-react';
 import { Delta } from '@/components/ui/delta';
 import { Sparkline } from '@/components/ui/sparkline';
+import { DeskRecap, TrendingBoard } from '@/components/markets/narrative-board';
+import { coingeckoCategoryUrl, COINGECKO_URL } from '@/lib/markets';
 import { formatCompact, formatCurrency, formatDateTime, formatPercent } from '@/lib/format';
-import { COINGECKO_URL } from '@/lib/markets';
-import type { MarketAsset, MarketGlobal, MarketMode } from '@/lib/types';
+import type { MarketAsset, MarketGlobal, MarketIntelligence, MarketMode } from '@/lib/types';
 
 const sentimentTone = (value: number) => {
   if (value <= 24) return { label: 'text-down', bar: 'bg-down' };
@@ -21,6 +22,8 @@ export function MarketIntelligence({
   sentiment,
   updatedAt,
   notice,
+  intelligence,
+  recap,
 }: {
   assets: MarketAsset[];
   mode: MarketMode;
@@ -28,6 +31,8 @@ export function MarketIntelligence({
   sentiment: { value: number; label: string; updatedAt: string } | null;
   updatedAt: string;
   notice?: string;
+  intelligence?: MarketIntelligence;
+  recap?: { headline: string; lines: string[] };
 }) {
   const sorted = [...assets].sort((a, b) => b.change24h - a.change24h);
   const gainers = sorted.slice(0, 3);
@@ -81,7 +86,7 @@ export function MarketIntelligence({
           </div>
         </div>
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.35fr_1fr] lg:gap-10">
+        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1.35fr_1fr] lg:gap-10">
           {/* Aggregates ------------------------------------------------- */}
           <div>
             <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
@@ -317,6 +322,76 @@ export function MarketIntelligence({
             </div>
           </div>
         </div>
+
+        <div className="mt-8 border-t border-line pt-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-paper-dim">
+                Narrative tape
+              </h3>
+              <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-muted">
+                Category capitalisation and 24-hour change from{' '}
+                <a
+                  href={`${COINGECKO_URL}/en/categories`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-paper underline decoration-line-strong underline-offset-2 hover:text-signal"
+                >
+                  CoinGecko categories
+                </a>
+                . Descriptions are MOSPHER framing, not data.
+              </p>
+            </div>
+            <Link
+              href="/markets#narratives"
+              className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-faint transition-colors hover:text-paper"
+            >
+              Narrative board <ArrowUpRight size={11} />
+            </Link>
+          </div>
+
+          {intelligence ? (
+            <div className="mt-4 grid grid-cols-2 gap-px bg-line md:grid-cols-3 xl:grid-cols-6">
+              {intelligence.narratives.map((narrative) => (
+                <a
+                  key={narrative.id}
+                  href={coingeckoCategoryUrl(narrative.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group bg-ink px-3 py-3 transition-colors hover:bg-ink-raised"
+                >
+                  <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-signal">
+                    {narrative.label}
+                  </p>
+                  <p className="tnum mt-2 font-mono text-[12px] text-paper">
+                    {narrative.marketCap !== null ? `$${formatCompact(narrative.marketCap)}` : '—'}
+                  </p>
+                  <p className="mt-1">
+                    {narrative.change24h !== null ? (
+                      <Delta value={narrative.change24h} size="xs" showArrow={false} />
+                    ) : (
+                      <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+                        Unavailable
+                      </span>
+                    )}
+                  </p>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 border-l-2 border-signal/60 pl-3 text-[11px] leading-relaxed text-muted">
+              Narrative aggregates are unavailable right now. MOSPHER does not substitute sample
+              category figures.
+            </p>
+          )}
+        </div>
+
+        {(recap || intelligence) && (
+          <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            {recap ? <DeskRecap recap={recap} /> : <div />}
+            <TrendingBoard intelligence={intelligence} />
+          </div>
+        )}
 
         {notice ? (
           <p className="mt-8 border-l-2 border-signal/60 pl-3 font-mono text-[9px] uppercase leading-relaxed tracking-[0.1em] text-faint">

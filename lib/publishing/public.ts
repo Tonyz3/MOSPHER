@@ -2,6 +2,8 @@ import { cache } from 'react';
 import { stories as fixtureStories, storyBySlug as fixtureStoryBySlug } from '@/lib/content/stories';
 import { getPublishedArticleBySlug, listPublishedArticles } from '@/lib/publishing/articles';
 import { initialsOf, parseArticleBody } from '@/lib/publishing/validation';
+import { applySponsorship, activeCampaignForPublication, getActiveSponsorshipMap } from '@/lib/monetisation/public';
+import type { SponsorshipCampaign } from '@/lib/monetisation/types';
 import type { Article } from '@/lib/publishing/types';
 import type { Story } from '@/lib/types';
 
@@ -11,49 +13,64 @@ import type { Story } from '@/lib/types';
  * retraction notices and source lists behave identically for fixtures and
  * creator-published work.
  */
-export const articleToStory = (article: Article): Story => ({
-  slug: article.slug,
-  title: article.title,
-  dek: article.dek,
-  category: article.category,
-  verification: article.verification,
-  publishedAt: article.publishedAt ?? article.createdAt,
-  updatedAt: article.updatedAt,
-  developing: article.developing,
-  readMinutes: article.readMinutes,
-  author: {
-    name: article.author.displayName,
-    handle: article.author.username,
-    role: article.author.role === 'editor' ? 'Editor' : 'Contributor',
-    initials: initialsOf(article.author.displayName),
-  },
-  assets: article.assets,
-  ...(article.tokens.length > 0 ? { tokens: article.tokens } : {}),
-  ...(article.eventSlug ? { eventSlug: article.eventSlug } : {}),
-  featured: article.featured,
-  sponsored: article.sponsored,
-  ...(article.corrections.length > 0
-    ? {
-        corrections: article.corrections.map((correction) => ({
-          date: correction.changedAt,
-          note: correction.summary,
-        })),
-      }
-    : {}),
-  ...(article.retraction ? { retraction: article.retraction } : {}),
-  blocks: parseArticleBody(article.body),
-  sources: article.sources.map((source) => ({
-    publisher: source.publisher,
-    title: source.title,
-    ...(source.url ? { url: source.url } : {}),
-  })),
-});
+export const articleToStory = (
+  article: Article,
+  campaign?: SponsorshipCampaign | null,
+): Story =>
+  applySponsorship(
+    {
+      slug: article.slug,
+      publicationId: article.id,
+      title: article.title,
+      dek: article.dek,
+      category: article.category,
+      verification: article.verification,
+      publishedAt: article.publishedAt ?? article.createdAt,
+      updatedAt: article.updatedAt,
+      developing: article.developing,
+      readMinutes: article.readMinutes,
+      author: {
+        name: article.author.displayName,
+        handle: article.author.username,
+        role: article.author.role === 'editor' ? 'Editor' : 'Contributor',
+        initials: initialsOf(article.author.displayName),
+      },
+      assets: article.assets,
+      ...(article.tokens.length > 0 ? { tokens: article.tokens } : {}),
+      ...(article.eventSlug ? { eventSlug: article.eventSlug } : {}),
+      featured: article.featured,
+      // Legacy self-declared flags are ignored; paid labels come from campaigns.
+      sponsored: false,
+      ...(article.corrections.length > 0
+        ? {
+            corrections: article.corrections.map((correction) => ({
+              date: correction.changedAt,
+              note: correction.summary,
+            })),
+          }
+        : {}),
+      ...(article.retraction ? { retraction: article.retraction } : {}),
+      blocks: parseArticleBody(article.body),
+      sources: article.sources.map((source) => ({
+        publisher: source.publisher,
+        title: source.title,
+        ...(source.url ? { url: source.url } : {}),
+      })),
+    },
+    campaign,
+  );
 
 const byPublishedDesc = (left: Story, right: Story) =>
   new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime();
 
 export const getPublishedStories = cache(async (): Promise<Story[]> => {
-  const databaseStories = (await listPublishedArticles()).map(articleToStory);
+  const [articles, sponsorships] = await Promise.all([
+    listPublishedArticles(),
+    getActiveSponsorshipMap(),
+  ]);
+  const databaseStories = articles.map((article) =>
+    articleToStory(article, sponsorships.get(article.id)),
+  );
   const slugs = new Set(databaseStories.map((story) => story.slug));
   const merged = [...databaseStories, ...fixtureStories.filter((story) => !slugs.has(story.slug))];
   return merged.sort(byPublishedDesc);
@@ -61,7 +78,9 @@ export const getPublishedStories = cache(async (): Promise<Story[]> => {
 
 export const getStoryBySlug = cache(async (slug: string): Promise<Story | undefined> => {
   const article = await getPublishedArticleBySlug(slug);
-  if (article) return articleToStory(article);
+  if (article) {
+    return articleToStory(article, await activeCampaignForPublication(article.id));
+  }
   return fixtureStoryBySlug(slug);
 });
 

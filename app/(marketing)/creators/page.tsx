@@ -1,16 +1,20 @@
 import Link from 'next/link';
 import { ArrowUpRight, Check } from 'lucide-react';
 import { PageHeader } from '@/components/site/page-header';
+import { CreatorDirectory } from '@/components/site/creator-directory';
 import { StudioPreview } from '@/components/home/studio-preview';
 import { Button } from '@/components/ui/button';
+import { getCreatorDirectory } from '@/lib/publishing/creators';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
-  title: 'Creator programme',
+  title: 'Creators',
   description:
-    'Publish independent crypto research with a verification workflow, transparent revenue terms and audience data you own. Apply to the MOSPHER creator programme.',
+    'Read MOSPHER’s independent reporters and researchers, browse their beats, and apply to publish with a verification workflow and audience data you own.',
   path: '/creators',
 });
+
+export const dynamic = 'force-dynamic';
 
 const benefits = [
   {
@@ -49,7 +53,9 @@ const steps = [
   },
 ];
 
-export default function CreatorsPage() {
+export default async function CreatorsPage() {
+  const creators = await getCreatorDirectory();
+
   return (
     <>
       <PageHeader
@@ -91,8 +97,33 @@ export default function CreatorsPage() {
         </div>
       </div>
 
+      <section className="shell py-12 lg:py-16">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="eyebrow eyebrow-signal">
+              <span className="eyebrow-line" />
+              The directory
+            </span>
+            <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.2rem)] leading-[1] text-paper">
+              Who reports <em className="italic text-signal">the wire.</em>
+            </h2>
+            <p className="mt-3 max-w-xl text-[12.5px] leading-relaxed text-muted">
+              Every creator here is listed by their published work. Featured and recently active
+              creators appear first. Expertise is self-declared unless an editor has verified the
+              account.
+            </p>
+          </div>
+          <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
+            {creators.length} {creators.length === 1 ? 'creator' : 'creators'}
+          </span>
+        </div>
+        <div className="mt-6">
+          <CreatorDirectory creators={creators} />
+        </div>
+      </section>
+
       <section className="shell py-14 lg:py-20">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {benefits.map((benefit) => (
             <article key={benefit.tag} className="flex flex-col border border-line bg-panel/20 p-5">
               <div className="flex items-center justify-between">
@@ -109,7 +140,7 @@ export default function CreatorsPage() {
       </section>
 
       <section className="border-y border-line bg-ink-raised/40">
-        <div className="shell grid gap-12 py-14 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:py-20">
+        <div className="shell grid grid-cols-1 gap-12 py-14 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:py-20">
           <div>
             <span className="eyebrow eyebrow-signal">
               <span className="eyebrow-line" />
@@ -144,7 +175,7 @@ export default function CreatorsPage() {
       </section>
 
       <section className="shell py-14 lg:py-20">
-        <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <div>
             <span className="eyebrow eyebrow-signal">
               <span className="eyebrow-line" />
@@ -163,7 +194,7 @@ export default function CreatorsPage() {
 
           <ol className="border-t border-line">
             {steps.map((step, index) => (
-              <li key={step.title} className="grid gap-3 border-b border-line py-5 sm:grid-cols-[2.5rem_1fr]">
+              <li key={step.title} className="grid grid-cols-1 gap-3 border-b border-line py-5 sm:grid-cols-[2.5rem_1fr]">
                 <span className="font-mono text-[10px] tracking-[0.14em] text-signal">
                   {String(index + 1).padStart(2, '0')}
                 </span>
@@ -178,7 +209,7 @@ export default function CreatorsPage() {
       </section>
 
       <section className="border-t border-line">
-        <div className="shell grid gap-8 py-14 lg:grid-cols-[1fr_auto] lg:items-center lg:py-16">
+        <div className="shell grid grid-cols-1 gap-8 py-14 lg:grid-cols-[1fr_auto] lg:items-center lg:py-16">
           <div>
             <span className="eyebrow eyebrow-signal">
               <span className="eyebrow-line" />

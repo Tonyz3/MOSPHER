@@ -2,23 +2,26 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, Link2, Wallet } from 'lucide-react';
+import { Check, Link2 } from 'lucide-react';
+import { CopyButton } from '@/components/solana/copy-button';
+import { WalletConnect } from '@/components/solana/wallet-connect';
+import { useSolanaWallet } from '@/components/solana/wallet-provider';
 import type { PublishingProfile } from '@/lib/publishing/types';
 import type { SolanaCluster } from '@/lib/solana/types';
-import { useSolanaWallet } from '@/components/solana/wallet-provider';
-
-const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
 export function WalletPanel({
   profile,
   cluster,
+  title = 'Solana wallet',
+  description = 'Linking proves you control the wallet by signing a short message. It does not approve a transaction. The server verifies the signature before saving the address. MOSPHER never asks for a seed phrase or private key.',
 }: {
   profile: PublishingProfile;
   cluster: SolanaCluster;
+  title?: string;
+  description?: string;
 }) {
   const router = useRouter();
-  const { wallets, connected, connectingId, connect, disconnect, signMessage, error } =
-    useSolanaWallet();
+  const { connected, signMessage } = useSolanaWallet();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -65,7 +68,7 @@ export function WalletPanel({
   };
 
   const unlink = async () => {
-    if (!window.confirm('Unlink this wallet? Publication fee payments will be blocked until you link one again.')) {
+    if (!window.confirm('Unlink this wallet? Wallet-backed actions, including publication fee payments, will be blocked until you link one again.')) {
       return;
     }
     setBusy(true);
@@ -87,12 +90,9 @@ export function WalletPanel({
   return (
     <section className="mt-6 border border-line">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Wallet size={14} className="text-signal" />
-          <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-paper">
-            Solana wallet
-          </h2>
-        </div>
+        <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-paper">
+          {title}
+        </h2>
         <span className="rounded-full border border-line px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
           {cluster}
         </span>
@@ -100,18 +100,8 @@ export function WalletPanel({
 
       <div className="space-y-3 p-4">
         <p className="text-[11.5px] leading-relaxed text-muted">
-          Linking proves you control the wallet by signing a short message. It does not approve a
-          transaction. The server verifies the signature before saving the address.
+          {description}
         </p>
-
-        {!linked && !connected && (
-          <div className="border border-line bg-panel/30 p-3">
-            <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
-              Linked wallet
-            </p>
-            <p className="mt-1 text-[11.5px] text-paper-dim">None yet.</p>
-          </div>
-        )}
 
         {linked && (
           <div className="border border-up/30 bg-up/[0.04] p-3">
@@ -119,14 +109,17 @@ export function WalletPanel({
               <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-up">
                 Verified link
               </p>
-              <button
-                type="button"
-                onClick={unlink}
-                disabled={busy}
-                className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint hover:text-down disabled:opacity-50"
-              >
-                Unlink
-              </button>
+              <div className="flex items-center gap-2">
+                <CopyButton value={profile.walletAddress ?? ''} label="Copy address" />
+                <button
+                  type="button"
+                  onClick={unlink}
+                  disabled={busy}
+                  className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint hover:text-down disabled:opacity-50"
+                >
+                  Unlink
+                </button>
+              </div>
             </div>
             <p className="mt-1 break-all font-mono text-[10.5px] text-paper">
               {profile.walletAddress}
@@ -139,94 +132,30 @@ export function WalletPanel({
           </div>
         )}
 
-        {wallets.length === 0 ? (
-          <div className="border border-line bg-panel/30 p-3">
-            <p className="flex items-center gap-1.5 text-[11px] text-paper">
-              <AlertTriangle size={12} className="text-signal" /> No injected wallet detected
-            </p>
-            <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
-              Install a browser wallet such as{' '}
-              <a
-                href="https://phantom.app"
-                target="_blank"
-                rel="noreferrer noopener"
-                className="text-signal underline decoration-signal/40 underline-offset-2"
-              >
-                Phantom
-              </a>{' '}
-              or{' '}
-              <a
-                href="https://solflare.com"
-                target="_blank"
-                rel="noreferrer noopener"
-                className="text-signal underline decoration-signal/40 underline-offset-2"
-              >
-                Solflare
-              </a>
-              , then reload. WalletConnect and mobile wallets are not supported in this build.
-            </p>
-          </div>
-        ) : !connected ? (
-          <div className="flex flex-wrap gap-2">
-            {wallets.map((wallet) => (
-              <button
-                key={wallet.id}
-                type="button"
-                onClick={() => connect(wallet.id).catch(() => undefined)}
-                disabled={connectingId !== null}
-                className="btn btn-outline h-8 px-3 text-[10px] disabled:opacity-50"
-              >
-                {connectingId === wallet.id ? 'Connecting…' : `Connect ${wallet.name}`}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="border border-line p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
-                  Connected · {connected.name}
-                </p>
-                <p className="mt-1 font-mono text-[10.5px] text-paper">
-                  {short(connected.address)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => disconnect()}
-                className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint hover:text-paper"
-              >
-                Disconnect
-              </button>
-            </div>
+        <WalletConnect
+          cluster={cluster}
+          expectedAddress={profile.walletAddress ?? null}
+        />
 
-            {!matches && (
-              <button
-                type="button"
-                onClick={link}
-                disabled={busy}
-                className="btn btn-signal mt-3 h-8 px-3 text-[10px] disabled:opacity-50"
-              >
-                <Link2 size={11} /> {busy ? 'Waiting for signature…' : 'Sign to link this wallet'}
-              </button>
-            )}
-            {matches && (
-              <p className="mt-2 inline-flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-up">
-                <Check size={11} /> This wallet is linked
-              </p>
-            )}
-            {linked && !matches && (
-              <p className="mt-2 text-[10px] leading-relaxed text-signal">
-                The connected wallet differs from the verified link. Link it to replace the current
-                address.
-              </p>
-            )}
-          </div>
+        {connected && !matches && (
+          <button
+            type="button"
+            onClick={link}
+            disabled={busy}
+            className="btn btn-signal h-8 w-full px-3 text-[10px] disabled:opacity-50"
+          >
+            <Link2 size={11} /> {busy ? 'Waiting for signature…' : 'Sign to link this wallet'}
+          </button>
+        )}
+        {matches && (
+          <p className="inline-flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-up">
+            <Check size={11} /> This wallet is linked
+          </p>
         )}
 
-        {(failure || error) && (
+        {failure && (
           <p role="alert" className="border-l-2 border-down/60 bg-down/5 px-3 py-2 text-[11px] text-down">
-            {failure ?? error}
+            {failure}
           </p>
         )}
         {message && (

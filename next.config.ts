@@ -1,3 +1,15 @@
 import type { NextConfig } from 'next';
-const nextConfig: NextConfig = {};
+import { securityHeaders } from './lib/security/headers';
+
+const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: securityHeaders(process.env.NODE_ENV === 'production'),
+      },
+    ];
+  },
+};
+
 export default nextConfig;

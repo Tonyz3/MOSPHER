@@ -5,7 +5,7 @@ export default function MarketsLoading() {
     <div role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">Loading the market snapshot…</span>
       <div className="border-b border-line">
-        <div className="shell grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-end lg:py-16">
+        <div className="shell grid grid-cols-1 gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-end lg:py-16">
           <div className="animate-pulse" aria-hidden="true">
             <div className="h-2 w-40 bg-line/80" />
             <div className="mt-6 h-12 w-full max-w-lg bg-line/80" />

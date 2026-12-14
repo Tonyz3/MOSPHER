@@ -1,16 +1,19 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, Coins, ExternalLink, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Mail, ShieldCheck } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Delta } from '@/components/ui/delta';
 import { Sparkline } from '@/components/ui/sparkline';
 import { VerificationBadge } from '@/components/ui/verification-badge';
-import { StoryMini } from '@/components/site/story-card';
+import { ReaderTokenPanel } from '@/components/solana/reader-token-panel';
+import { StoryMini, SponsorshipLabel } from '@/components/site/story-card';
 import { StoryVisual } from '@/components/site/story-visual';
-import { eventBySlug } from '@/lib/content/events';
+import { ViewTracker } from '@/components/site/view-tracker';
+import { getEventsForStory } from '@/lib/events/public';
 import { stories } from '@/lib/content/stories';
 import { site } from '@/lib/content/site';
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 import { getMarketSnapshot } from '@/lib/markets';
 import { getRelatedStories, getStoryBySlug } from '@/lib/publishing/public';
@@ -85,9 +88,12 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
   const story = await getStoryBySlug(slug);
   if (!story) notFound();
 
-  const snapshot = await getMarketSnapshot();
-  const related = await getRelatedStories(story);
-  const event = eventBySlug(story.eventSlug ?? '');
+  const [snapshot, related, storyEvents] = await Promise.all([
+    getMarketSnapshot(),
+    getRelatedStories(story),
+    getEventsForStory(story),
+  ]);
+  const event = storyEvents[0];
   const assets = snapshot.assets.filter((asset) => story.assets.includes(asset.symbol));
   const verification = verificationMeta[story.verification];
   const shareUrl = `${site.url}/news/${story.slug}`;
@@ -109,8 +115,9 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
+      <ViewTracker slug={story.slug} />
 
       <article>
         <header className="border-b border-line">
@@ -123,15 +130,11 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
               <span className="text-signal">{story.category}</span>
             </div>
 
-            <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+            <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
               <div className="max-w-3xl">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <VerificationBadge status={story.verification} />
-                  {story.sponsored && (
-                    <span className="rounded-full border border-line px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-faint">
-                      Sponsored
-                    </span>
-                  )}
+                  <SponsorshipLabel story={story} />
                   <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
                     {formatDate(story.publishedAt)}
                   </span>
@@ -152,15 +155,20 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
                 <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-muted">{story.dek}</p>
 
                 <div className="mt-6 flex flex-wrap items-center gap-5">
-                  <div className="flex items-center gap-2.5">
+                  <Link
+                    href={`/creators/${story.author.handle}`}
+                    className="group flex items-center gap-2.5"
+                  >
                     <Avatar author={story.author} size="md" />
                     <div>
-                      <p className="text-[12px] text-paper">{story.author.name}</p>
+                      <p className="text-[12px] text-paper group-hover:text-signal">
+                        {story.author.name}
+                      </p>
                       <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-                        {story.author.role}
+                        {story.author.role} · view profile
                       </p>
                     </div>
-                  </div>
+                  </Link>
                   <span className="hidden h-6 w-px bg-line sm:block" />
                   <CopyButton value={shareUrl} label="Copy link" />
                 </div>
@@ -177,7 +185,7 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
           </div>
         </header>
 
-        <div className="shell grid gap-12 py-10 lg:grid-cols-[minmax(0,1fr)_310px] lg:py-14">
+        <div className="shell grid grid-cols-1 gap-12 py-10 lg:grid-cols-[minmax(0,1fr)_310px] lg:py-14">
           <div className="min-w-0">
             {story.retraction && (
               <div className="mb-6 border border-down/45 bg-down/5 px-4 py-3.5">
@@ -304,7 +312,7 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
                   All stories ↗
                 </Link>
               </div>
-              <div className="mt-4 grid gap-6 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-3">
                 {related.map((item) => (
                   <div key={item.slug} className="border-t border-line sm:border-t-0">
                     <StoryMini story={item} />
@@ -376,56 +384,19 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
             )}
 
             {story.tokens && story.tokens.length > 0 && (
-              <div className="border border-line">
-                <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-                  <Coins size={12} className="text-signal" />
-                  <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
-                    Associated tokens
-                  </h2>
-                </div>
-                <ul className="divide-y divide-line">
-                  {story.tokens.map((token) => (
-                    <li key={token.mint} className="px-4 py-3">
-                      <p className="text-[12px] text-paper">
-                        {token.symbol ?? 'Unknown symbol'}{' '}
-                        <span className="text-faint">· {token.name ?? 'Mint-only metadata'}</span>
-                      </p>
-                      <p className="mt-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                        {token.program} · {token.decimals} decimals · {token.metadataSource} ·{' '}
-                        {token.cluster}
-                      </p>
-                      <a
-                        href={`https://explorer.solana.com/address/${token.mint}${
-                          token.cluster === 'mainnet-beta'
-                            ? ''
-                            : `?cluster=${token.cluster === 'devnet' ? 'devnet' : 'testnet'}`
-                        }`}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="mt-1 inline-flex items-center gap-1 break-all font-mono text-[8px] text-faint transition-colors hover:text-signal"
-                      >
-                        {token.mint.slice(0, 6)}…{token.mint.slice(-6)} <ExternalLink size={9} />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-                <p className="border-t border-line px-4 py-2 text-[9px] leading-relaxed text-faint">
-                  Metadata was read from the mint and Metaplex account at attachment time. Listing is
-                  context, not an endorsement or a price claim.
-                </p>
-              </div>
+              <ReaderTokenPanel tokens={story.tokens} />
             )}
 
             {event && (
               <div className="border border-line bg-panel/30 p-4">
                 <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-signal">Linked event</p>
-                <Link href={`/events#${event.slug}`} className="mt-2 block font-display text-[1.2rem] leading-snug text-paper hover:text-signal">
+                <Link href={`/events/${event.slug}`} className="mt-2 block font-display text-[1.2rem] leading-snug text-paper hover:text-signal">
                   {event.title}
                 </Link>
                 <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                  {event.status} · {event.timeline.length} entries
+                  {event.state} · {event.timeline.length} entries
                 </p>
-                <Link href={`/events#${event.slug}`} className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-muted hover:text-paper">
+                <Link href={`/events/${event.slug}`} className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-muted hover:text-paper">
                   Open timeline <ArrowUpRight size={12} />
                 </Link>
               </div>

@@ -32,7 +32,12 @@ export function TokenBoard({ snapshot }: { snapshot: TokenSnapshot }) {
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      {/*
+        `relative` keeps absolutely positioned `.sr-only` table labels inside the
+        scroller's containing block. Without it they escape the overflow clip and
+        widen the whole document (a real mobile horizontal-scroll bug).
+      */}
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[720px] border-collapse text-left">
           <thead>
             <tr className="border-b border-line">

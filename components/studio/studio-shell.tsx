@@ -8,28 +8,42 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BarChart3,
+  BookOpen,
+  Bookmark,
+  CircleDollarSign,
   Coins,
   FileText,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
   PenLine,
+  Search,
   Settings,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { Logo, LogoMark } from '@/components/brand/logo';
 import { Avatar } from '@/components/ui/avatar';
+import { WalletMenu } from '@/components/solana/wallet-menu';
 import type { BackendMode, PublishingProfile } from '@/lib/publishing/types';
 
 const nav = [
   { label: 'Overview', href: '/studio', icon: LayoutDashboard },
   { label: 'New story', href: '/studio/new', icon: PenLine },
-  { label: 'Drafts', href: '/studio#drafts', icon: FileText },
-  { label: 'Verification', href: '/studio#verification', icon: ShieldCheck },
+  { label: 'Publications', href: '/studio/publications', icon: FileText },
+  { label: 'Analytics', href: '/studio/analytics', icon: BarChart3 },
+  { label: 'Payments', href: '/studio/payments', icon: CircleDollarSign },
+  { label: 'Payouts', href: '/studio/payouts', icon: Landmark },
+  { label: 'Tokens & launches', href: '/studio/tokens', icon: Coins },
+  { label: 'Event desk', href: '/studio/events', icon: Activity },
+  { label: 'Research', href: '/research', icon: Search },
+  { label: 'Research library', href: '/research/library', icon: BookOpen },
+  { label: 'Review queue', href: '/studio/review', icon: ShieldCheck, editorOnly: true },
+  { label: 'Editorial picks', href: '/studio/editorial', icon: Bookmark, editorOnly: true },
+  { label: 'Monetisation', href: '/admin/monetisation', icon: ShieldCheck, editorOnly: true },
+  { label: 'AI usage', href: '/admin/ai', icon: ShieldCheck, editorOnly: true },
   { label: 'Profile', href: '/studio/profile', icon: Settings },
-  { label: 'Payouts', href: '/studio#payouts', icon: Coins },
-  { label: 'Audience', href: '/studio#audience', icon: BarChart3 },
 ];
 
 const external = [
@@ -73,9 +87,14 @@ export function StudioShell({
     };
   }, [open]);
 
+  const isActive = (href: string) =>
+    href === '/studio' ? pathname === '/studio' : pathname.startsWith(href);
   const current =
-    nav.find((item) => item.href === pathname)?.label ??
+    nav.find((item) => isActive(item.href))?.label ??
     (pathname.startsWith('/studio/new') ? 'Story editor' : 'Studio');
+  const visibleNav = nav.filter(
+    (item) => !('editorOnly' in item && item.editorOnly) || profile.role === 'editor',
+  );
 
   const signOut = async () => {
     setSigningOut(true);
@@ -115,8 +134,8 @@ export function StudioShell({
         <p className="px-2 pb-2 pt-2 font-mono text-[8px] uppercase tracking-[0.16em] text-faint">
           Workspace
         </p>
-        {nav.map((item) => {
-          const active = item.href === pathname;
+        {visibleNav.map((item) => {
+          const active = isActive(item.href);
           return (
             <Link
               key={item.label}
@@ -153,23 +172,23 @@ export function StudioShell({
         <div className="border border-line bg-panel/40 p-3">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
-              Backend
+              Workspace
             </span>
             <span
               className={`font-mono text-[8px] uppercase tracking-[0.1em] ${
                 backend === 'supabase' ? 'text-up' : 'text-signal'
               }`}
             >
-              {backend === 'supabase' ? 'Connected' : 'Local dev'}
+              {backend === 'supabase' ? 'Connected' : 'Preview'}
             </span>
           </div>
           <p className="tnum mt-1.5 font-display text-lg leading-none text-paper">
-            {backend === 'supabase' ? 'Supabase' : 'File store'}
+            {backend === 'supabase' ? 'MOSPHER cloud' : 'Preview store'}
           </p>
           <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
             {backend === 'supabase'
-              ? 'Postgres · RLS enforced'
-              : 'Supabase env vars not configured'}
+              ? 'Secure server storage'
+              : 'Local preview storage'}
           </p>
         </div>
         <button
@@ -189,7 +208,7 @@ export function StudioShell({
 
   return (
     <div className="min-h-dvh bg-ink">
-      <div className="lg:grid lg:grid-cols-[236px_minmax(0,1fr)]">
+      <div className="lg:grid lg:grid-cols-[var(--width-studio-sidebar)_minmax(0,1fr)]">
         <aside className="sticky top-0 hidden h-dvh border-r border-line bg-ink-raised/30 lg:block">
           {sidebar}
         </aside>
@@ -218,10 +237,12 @@ export function StudioShell({
                   : 'border-signal/30 bg-signal/5 text-signal'
               }`}
             >
-              {backend === 'supabase' ? 'Supabase' : 'Local dev'}
+              {backend === 'supabase' ? 'MOSPHER cloud' : 'Preview'}
             </span>
 
             <div className="ml-auto flex items-center gap-3">
+              <WalletMenu compact />
+              <span className="hidden h-5 w-px bg-line sm:block" />
               <Link
                 href={`/studio/profile`}
                 className="hidden items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-faint transition-colors hover:text-paper sm:inline-flex"

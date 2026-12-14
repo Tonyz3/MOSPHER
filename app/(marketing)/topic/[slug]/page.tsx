@@ -5,8 +5,9 @@ import { PageHeader } from '@/components/site/page-header';
 import { StoryRow } from '@/components/site/story-card';
 import { Button } from '@/components/ui/button';
 import { NewsletterForm } from '@/components/site/newsletter-form';
-import { events } from '@/lib/content/events';
+import { getEventSummaries } from '@/lib/events/public';
 import { getPublishedStories } from '@/lib/publishing/public';
+import { sponsoredFirst } from '@/lib/monetisation/public';
 import { topicBySlug, topics } from '@/lib/content/topics';
 import { buildMetadata } from '@/lib/seo';
 
@@ -34,10 +35,18 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
   const topic = topicBySlug(slug);
   if (!topic) notFound();
 
-  const allStories = await getPublishedStories();
-  const deskStories = allStories.filter((story) => story.category === topic.category);
-  const relatedEvents = events.filter((event) =>
-    deskStories.some((story) => story.eventSlug === event.slug),
+  const [allStories, eventSummaries] = await Promise.all([
+    getPublishedStories(),
+    getEventSummaries(),
+  ]);
+  const deskStories = sponsoredFirst(
+    allStories.filter((story) => story.category === topic.category),
+    'category_featured',
+  );
+  const relatedEvents = eventSummaries.filter(
+    (event) =>
+      event.category === topic.category ||
+      deskStories.some((story) => story.eventSlug === event.slug),
   );
   const sourceCount = deskStories.reduce((sum, story) => sum + story.sources.length, 0);
 
@@ -74,7 +83,7 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
         }
       />
 
-      <div className="shell grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-12 lg:py-14">
+      <div className="shell grid grid-cols-1 gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-12 lg:py-14">
         <div>
           {deskStories.length > 0 ? (
             deskStories.map((story, index) => (
@@ -113,12 +122,12 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
               <ul className="mt-3 divide-y divide-line">
                 {relatedEvents.slice(0, 3).map((event) => (
                   <li key={event.slug}>
-                    <Link href={`/events#${event.slug}`} className="group block py-3">
+                    <Link href={`/events/${event.slug}`} className="group block py-3">
                       <p className="text-[12px] leading-snug text-paper-dim group-hover:text-signal">
                         {event.title}
                       </p>
                       <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                        {event.status} · {event.timeline.length} entries
+                        {event.state} · {event.timelineCount} entries
                       </p>
                     </Link>
                   </li>

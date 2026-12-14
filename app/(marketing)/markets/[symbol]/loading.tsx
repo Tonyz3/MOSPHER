@@ -26,7 +26,7 @@ export default function AssetLoading() {
         </div>
       </div>
 
-      <div className="shell grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:py-12">
+      <div className="shell grid grid-cols-1 gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:py-12">
         <div className="min-w-0">
           <div className="border border-line p-4">
             <div className="h-2 w-32 animate-pulse bg-line/80" aria-hidden="true" />

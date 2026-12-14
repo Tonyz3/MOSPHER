@@ -2,12 +2,15 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { MarketTable } from '@/components/site/market-table';
 import { PageHeader } from '@/components/site/page-header';
+import { TokenBoard } from '@/components/home/token-board';
+import { NarrativeBoard, TrendingBoard, DeskRecap } from '@/components/markets/narrative-board';
 import { Delta } from '@/components/ui/delta';
 import { Sparkline } from '@/components/ui/sparkline';
 import { Button } from '@/components/ui/button';
-import { stories } from '@/lib/content/stories';
+import { getTokenSnapshot } from '@/lib/dexscreener';
 import { formatCompact, formatCurrency, formatDateTime } from '@/lib/format';
-import { getMarketSnapshot } from '@/lib/markets';
+import { deriveDeskRecap, getMarketSnapshot } from '@/lib/markets';
+import { getPublishedStories } from '@/lib/publishing/public';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -17,11 +20,23 @@ export const metadata = buildMetadata({
   path: '/markets',
 });
 
+/**
+ * The snapshot, watchlist and related reporting are cached and revalidated on
+ * the same short window as the CoinGecko/DexScreener fetches, so the page stays
+ * static/ISR rather than server-rendering on every request.
+ */
+export const revalidate = 60;
+
 export default async function MarketsPage() {
-  const snapshot = await getMarketSnapshot();
+  const [snapshot, stories, tokens] = await Promise.all([
+    getMarketSnapshot(),
+    getPublishedStories(),
+    getTokenSnapshot(),
+  ]);
   const { assets, mode, updatedAt, global, notice } = snapshot;
   const sorted = [...assets].sort((a, b) => b.change24h - a.change24h);
   const movers = [sorted[0], sorted[sorted.length - 1]];
+  const recap = deriveDeskRecap({ assets, global, mode });
 
   return (
     <>
@@ -84,7 +99,7 @@ export default async function MarketsPage() {
           </div>
         </div>
 
-        <div className="mt-10 grid gap-4 sm:grid-cols-2">
+        <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {movers.map((asset, index) => (
             <article key={asset.id} className="border border-line bg-panel/30 p-5">
               <div className="flex items-center justify-between">
@@ -112,10 +127,18 @@ export default async function MarketsPage() {
           ))}
         </div>
 
-        <div className="mt-12 grid gap-10 lg:grid-cols-[1fr_320px]">
+        <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <NarrativeBoard intelligence={snapshot.intelligence} />
+          <div className="space-y-4">
+            <DeskRecap recap={recap} />
+            <TrendingBoard intelligence={snapshot.intelligence} />
+          </div>
+        </div>
+
+        <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_320px]">
           <section>
             <h2 className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">Coverage by asset</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {assets.map((asset) => {
                 const related = stories.filter((story) => story.assets.includes(asset.symbol));
                 return (
@@ -181,6 +204,28 @@ export default async function MarketsPage() {
             </div>
           </aside>
         </div>
+
+        <section id="tokens" className="mt-14 scroll-mt-24">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
+            <div>
+              <span className="eyebrow eyebrow-signal">
+                <span className="eyebrow-line" />
+                On-chain discovery
+              </span>
+              <h2 className="mt-3 font-display text-[clamp(1.8rem,3.4vw,2.6rem)] leading-none text-paper">
+                The Solana <em className="italic text-signal">watchlist.</em>
+              </h2>
+            </div>
+            <p className="max-w-md text-[11.5px] leading-relaxed text-muted">
+              A desk-curated set of established Solana tokens with real DexScreener pairs. Each
+              row links to the MOSPHER reporting that covers it. No newly promoted micro-caps and
+              no token promotions.
+            </p>
+          </div>
+          <div className="mt-5">
+            <TokenBoard snapshot={tokens} />
+          </div>
+        </section>
       </div>
     </>
   );

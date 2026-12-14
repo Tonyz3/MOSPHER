@@ -24,7 +24,7 @@ export default function ContactPage() {
         description="Corrections, tips, creator applications and membership questions all reach the same desk. If it matters, tell us why — and bring a source."
       />
 
-      <div className="shell grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12 lg:py-14">
+      <div className="shell grid grid-cols-1 gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12 lg:py-14">
         <ContactForm />
 
         <aside className="space-y-4">

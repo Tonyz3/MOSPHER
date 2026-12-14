@@ -116,7 +116,7 @@ export default function StandardsPage() {
         }
       />
 
-      <div className="shell grid gap-10 py-10 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-14 lg:py-14">
+      <div className="shell grid grid-cols-1 gap-10 py-10 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-14 lg:py-14">
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-faint">On this page</p>
           <nav aria-label="Standards sections" className="mt-3 border-t border-line">

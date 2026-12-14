@@ -72,7 +72,7 @@ export function SignalChain({
           </span>
           {event ? (
             <Link
-              href={`/events#${event.slug}`}
+              href={`/events/${event.slug}`}
               className="group mt-2.5 flex items-start justify-between gap-3 border border-line px-2.5 py-2.5 transition-colors hover:border-line-strong"
             >
               <span>

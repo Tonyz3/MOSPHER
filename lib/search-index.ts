@@ -56,7 +56,7 @@ export const searchIndex: SearchEntry[] = [
     id: `event-${event.slug}`,
     title: event.title,
     description: event.summary,
-    href: `/events#${event.slug}`,
+    href: `/events/${event.slug}`,
     kind: 'Event' as const,
     meta: `${event.sourceCount} sources`,
   })),

@@ -2,23 +2,35 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ExternalLink, ShieldCheck, Wallet } from 'lucide-react';
+import { Check, ExternalLink, ShieldCheck } from 'lucide-react';
+import { CopyButton } from '@/components/solana/copy-button';
+import { WalletConnect } from '@/components/solana/wallet-connect';
 import { useSolanaWallet } from '@/components/solana/wallet-provider';
 import type { ArticleStatus } from '@/lib/publishing/types';
+import { paymentPurposeLabels } from '@/lib/monetisation/config';
 import type {
   PaymentAsset,
   PaymentIntentView,
   PublicSolanaConfig,
   VerifiedPayment,
 } from '@/lib/solana/types';
+import {
+  clusterLabel,
+  explorerAddressUrl,
+  explorerTransactionUrl,
+  shortenSignature,
+} from '@/lib/solana/wallet-utils';
 
-const shortSignature = (signature: string) =>
-  `${signature.slice(0, 8)}…${signature.slice(-8)}`;
-
-const explorerTx = (signature: string, cluster: PublicSolanaConfig['cluster']) =>
-  `https://explorer.solana.com/tx/${signature}${
-    cluster === 'mainnet-beta' ? '' : `?cluster=${cluster === 'devnet' ? 'devnet' : 'testnet'}`
-  }`;
+const statusLabel = (
+  payment: VerifiedPayment | null,
+  intent: PaymentIntentView | null,
+  signature: string | null,
+) => {
+  if (payment) return 'Confirmed';
+  if (signature) return 'Submitted';
+  if (intent) return 'Awaiting wallet approval';
+  return 'Not started';
+};
 
 export function PublicationFee({
   articleId,
@@ -43,6 +55,7 @@ export function PublicationFee({
   const [notice, setNotice] = useState<string | null>(null);
 
   const fee = config.fees.find((entry) => entry.asset === asset) ?? config.fees[0];
+  const matches = Boolean(connected && walletAddress === connected.address);
 
   const loadStatus = useCallback(async () => {
     if (!articleId) return;
@@ -169,7 +182,16 @@ export function PublicationFee({
         <h2 className="font-mono text-[9px] uppercase tracking-[0.14em] text-paper">
           Publication fee
         </h2>
-        <span className="font-mono text-[8px] uppercase text-faint">{config.cluster}</span>
+        <span className="flex items-center gap-2 font-mono text-[8px] uppercase text-faint">
+          <span
+            className={
+              payment ? 'text-up' : signature ? 'text-signal' : intent ? 'text-signal' : 'text-faint'
+            }
+          >
+            {statusLabel(payment, intent, signature)}
+          </span>
+          · {clusterLabel(config.cluster)}
+        </span>
       </div>
 
       <div className="space-y-3 p-3">
@@ -181,14 +203,33 @@ export function PublicationFee({
             <p className="mt-1 font-display text-lg leading-none text-paper">
               {payment.amount} {payment.asset}
             </p>
-            <a
-              href={explorerTx(payment.signature, config.cluster)}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="mt-1.5 inline-flex items-center gap-1 font-mono text-[8px] text-faint hover:text-signal"
-            >
-              {shortSignature(payment.signature)} <ExternalLink size={9} />
-            </a>
+            <dl className="mt-2 space-y-1 text-[9px]">
+              <div className="flex justify-between gap-2">
+                <dt className="text-faint">Purpose</dt>
+                <dd className="text-paper-dim">{paymentPurposeLabels[payment.purpose]}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-faint">Network</dt>
+                <dd className="font-mono text-paper-dim">{clusterLabel(payment.cluster)}</dd>
+              </div>
+              <div className="flex items-start justify-between gap-2">
+                <dt className="text-faint">Recipient</dt>
+                <dd className="min-w-0 break-all text-right font-mono text-[8px] text-paper-dim">
+                  {config.treasuryAddress ?? 'Not configured'}
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <a
+                href={explorerTransactionUrl(payment.signature, config.cluster)}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1 font-mono text-[8px] text-faint hover:text-signal"
+              >
+                {shortenSignature(payment.signature)} <ExternalLink size={9} />
+              </a>
+              <CopyButton value={payment.signature} label="Copy tx" />
+            </div>
             <p className="mt-1 font-mono text-[7.5px] uppercase tracking-[0.1em] text-faint">
               Payer {payment.payerAddress.slice(0, 4)}…{payment.payerAddress.slice(-4)} ·{' '}
               {new Date(payment.verifiedAt).toLocaleString('en-GB')}
@@ -215,59 +256,50 @@ export function PublicationFee({
           </p>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-2 border border-line bg-panel/30 px-2.5 py-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                <Wallet size={10} /> Linked wallet
-              </span>
-              <span className="font-mono text-[9px] text-paper-dim">
-                {walletAddress.slice(0, 4)}…{walletAddress.slice(-4)}
-              </span>
-            </div>
-
-            {!connected ? (
-              <p className="text-[10px] leading-relaxed text-signal">
-                Connect {walletAddress.slice(0, 4)}…{walletAddress.slice(-4)} in Profile to pay.
-              </p>
-            ) : connected.address !== walletAddress ? (
-              <p className="text-[10px] leading-relaxed text-down">
-                The connected wallet does not match the verified link. Reconnect the linked wallet
-                or update the link before paying.
-              </p>
-            ) : null}
+            <WalletConnect cluster={config.cluster} expectedAddress={walletAddress} />
 
             <div className="grid grid-cols-2 gap-1.5">
-              {config.fees.map((entry) => (
-                <button
-                  key={entry.asset}
-                  type="button"
-                  aria-pressed={asset === entry.asset}
-                  onClick={() => {
-                    setAsset(entry.asset);
-                    setIntent(null);
-                    setSignature(null);
-                    setError(null);
-                  }}
-                  className={`rounded-xs border px-2 py-1.5 text-left transition-colors ${
-                    asset === entry.asset
-                      ? 'border-signal/60 bg-signal/10'
-                      : 'border-line hover:border-line-strong'
-                  }`}
-                >
-                  <span className="block font-mono text-[9px] uppercase tracking-[0.1em] text-paper">
-                    {entry.amount} {entry.asset}
-                  </span>
-                  <span className="font-mono text-[7.5px] uppercase tracking-[0.08em] text-faint">
-                    {entry.asset === 'SOL' ? 'Native transfer' : 'SPL transferChecked'}
-                  </span>
-                </button>
-              ))}
+              {config.fees.map((entry) => {
+                const unavailable = entry.asset === 'USDC' && !config.usdcConfigured;
+                return (
+                  <button
+                    key={entry.asset}
+                    type="button"
+                    disabled={unavailable}
+                    aria-pressed={asset === entry.asset}
+                    onClick={() => {
+                      if (unavailable) return;
+                      setAsset(entry.asset);
+                      setIntent(null);
+                      setSignature(null);
+                      setError(null);
+                    }}
+                    className={`rounded-xs border px-2 py-1.5 text-left transition-colors ${
+                      asset === entry.asset
+                        ? 'border-signal/60 bg-signal/10'
+                        : 'border-line hover:border-line-strong'
+                    } ${unavailable ? 'cursor-not-allowed opacity-50' : ''}`}
+                  >
+                    <span className="block font-mono text-[9px] uppercase tracking-[0.1em] text-paper">
+                      {entry.amount} {entry.asset}
+                    </span>
+                    <span className="font-mono text-[7.5px] uppercase tracking-[0.08em] text-faint">
+                      {unavailable
+                        ? 'Mint not configured'
+                        : entry.asset === 'SOL'
+                          ? 'Native transfer'
+                          : 'SPL transferChecked'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {!intent && (
               <button
                 type="button"
                 onClick={create}
-                disabled={loading !== null || !connected || connected.address !== walletAddress}
+                disabled={loading !== null || !matches}
                 className="btn btn-signal h-8 w-full text-[10px] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {loading === 'create' ? 'Building request…' : `Request ${fee.amount} ${fee.asset} payment`}
@@ -276,20 +308,29 @@ export function PublicationFee({
 
             {intent && (
               <div className="border border-signal/30 bg-signal/[0.04] p-2.5">
-                <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-signal">
-                  Unsigned request ready
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-signal">
+                    Unsigned request ready
+                  </p>
+                  <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+                    {clusterLabel(intent.cluster)}
+                  </span>
+                </div>
                 <dl className="mt-1.5 space-y-1 text-[9.5px]">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-faint">Purpose</dt>
+                    <dd className="text-paper">{paymentPurposeLabels[intent.purpose]}</dd>
+                  </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-faint">Amount</dt>
                     <dd className="text-paper">
                       {intent.amount} {intent.asset}
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-faint">Treasury</dt>
-                    <dd className="font-mono text-paper-dim">
-                      {intent.treasuryAddress.slice(0, 4)}…{intent.treasuryAddress.slice(-4)}
+                  <div className="flex items-start justify-between gap-2">
+                    <dt className="text-faint">Recipient</dt>
+                    <dd className="min-w-0 break-all text-right font-mono text-[8px] text-paper-dim">
+                      {intent.treasuryAddress}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -302,10 +343,21 @@ export function PublicationFee({
                     </dd>
                   </div>
                 </dl>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <a
+                    href={explorerAddressUrl(intent.treasuryAddress, config.cluster)}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 font-mono text-[8px] text-faint hover:text-signal"
+                  >
+                    View recipient <ExternalLink size={9} />
+                  </a>
+                  <CopyButton value={intent.treasuryAddress} label="Copy recipient" />
+                </div>
                 <button
                   type="button"
                   onClick={pay}
-                  disabled={loading !== null || !connected || connected.address !== walletAddress}
+                  disabled={loading !== null || !matches}
                   className="btn btn-signal mt-2 h-8 w-full text-[10px] disabled:opacity-40"
                 >
                   {loading === 'pay' || loading === 'verify'
@@ -328,16 +380,19 @@ export function PublicationFee({
             {signature && (
               <div className="border border-line p-2.5">
                 <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
-                  Signature submitted
+                  Signature submitted, not yet recorded
                 </p>
-                <a
-                  href={explorerTx(signature, config.cluster)}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="mt-1 inline-flex items-center gap-1 break-all font-mono text-[8px] text-paper-dim hover:text-signal"
-                >
-                  {shortSignature(signature)} <ExternalLink size={9} />
-                </a>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <a
+                    href={explorerTransactionUrl(signature, config.cluster)}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex min-w-0 items-center gap-1 break-all font-mono text-[8px] text-paper-dim hover:text-signal"
+                  >
+                    {shortenSignature(signature)} <ExternalLink size={9} />
+                  </a>
+                  <CopyButton value={signature} label="Copy tx" />
+                </div>
                 <button
                   type="button"
                   onClick={() => verify(signature)}

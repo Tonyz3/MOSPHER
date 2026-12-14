@@ -1,6 +1,7 @@
-import { eventBySlug } from '@/lib/content/events';
-import { stories } from '@/lib/content/stories';
-import type { Token, TokenSnapshot } from '@/lib/types';
+import { cache } from 'react';
+import { getEvents } from '@/lib/events/public';
+import { getPublishedStories } from '@/lib/publishing/public';
+import type { Story, Token, TokenSnapshot } from '@/lib/types';
 
 const API_ROOT = 'https://api.dexscreener.com';
 
@@ -56,6 +57,7 @@ type DexPair = {
   volume?: Record<string, number>;
   priceChange?: Record<string, number>;
   liquidity?: { usd?: number | null };
+  info?: { imageUrl?: string };
 };
 
 const fixture = (): Token[] => [
@@ -145,10 +147,15 @@ const fixture = (): Token[] => [
   },
 ];
 
-const attachCoverage = (token: Token): Token => {
-  const story = stories.find((candidate) => candidate.assets.includes(token.symbol));
+type Coverage = {
+  stories: Story[];
+  events: Map<string, { slug: string; title: string }>;
+};
+
+const attachCoverage = (token: Token, coverage: Coverage): Token => {
+  const story = coverage.stories.find((candidate) => candidate.assets.includes(token.symbol));
   if (!story) return token;
-  const event = eventBySlug(story.eventSlug ?? '');
+  const event = coverage.events.get(story.eventSlug ?? '');
   return {
     ...token,
     relatedStory: { slug: story.slug, title: story.title },
@@ -156,8 +163,8 @@ const attachCoverage = (token: Token): Token => {
   };
 };
 
-const fixtureSnapshot = (): TokenSnapshot => ({
-  tokens: fixture().map(attachCoverage),
+const fixtureSnapshot = (coverage: Coverage): TokenSnapshot => ({
+  tokens: fixture().map((token) => attachCoverage(token, coverage)),
   mode: 'sample',
   source: 'fixture',
   updatedAt: new Date().toISOString(),
@@ -169,7 +176,15 @@ const fixtureSnapshot = (): TokenSnapshot => ({
  * accepts up to 30 addresses and returns every pair for each token; we select
  * the deepest pair so the price and liquidity read is the most representative.
  */
-export const getTokenSnapshot = async (): Promise<TokenSnapshot> => {
+export const getTokenSnapshot = cache(async (): Promise<TokenSnapshot> => {
+  // Coverage is resolved from the same published corpus the article pages use,
+  // so a creator publication can link to the token it covers without a rebuild.
+  const [stories, events] = await Promise.all([getPublishedStories(), getEvents()]);
+  const coverage: Coverage = {
+    stories,
+    events: new Map(events.map((event) => [event.slug, event])),
+  };
+
   try {
     const addresses = WATCHLIST.map((token) => token.address).join(',');
     const response = await fetch(`${API_ROOT}/tokens/v1/solana/${addresses}`, {
@@ -195,20 +210,23 @@ export const getTokenSnapshot = async (): Promise<TokenSnapshot> => {
       if (!Number.isFinite(priceUsd)) return [];
 
       return [
-        attachCoverage({
-          address: entry.address,
-          symbol: entry.symbol,
-          name: entry.name,
-          chain: pair.chainId ?? 'solana',
-          priceUsd,
-          marketCap: pair.marketCap ?? null,
-          fdv: pair.fdv ?? null,
-          volume24h: pair.volume?.h24 ?? 0,
-          liquidityUsd: pair.liquidity?.usd ?? 0,
-          change24h: pair.priceChange?.h24 ?? 0,
-          dex: pair.dexId ?? 'solana',
-          pairUrl: pair.url ?? 'https://dexscreener.com/solana',
-        } satisfies Token),
+        attachCoverage(
+          {
+            address: entry.address,
+            symbol: entry.symbol,
+            name: entry.name,
+            chain: pair.chainId ?? 'solana',
+            priceUsd,
+            marketCap: pair.marketCap ?? null,
+            fdv: pair.fdv ?? null,
+            volume24h: pair.volume?.h24 ?? 0,
+            liquidityUsd: pair.liquidity?.usd ?? 0,
+            change24h: pair.priceChange?.h24 ?? 0,
+            dex: pair.dexId ?? 'solana',
+            pairUrl: pair.url ?? 'https://dexscreener.com/solana',
+          } satisfies Token,
+          coverage,
+        ),
       ];
     });
 
@@ -221,6 +239,61 @@ export const getTokenSnapshot = async (): Promise<TokenSnapshot> => {
       updatedAt: new Date().toISOString(),
     };
   } catch {
-    return fixtureSnapshot();
+    return fixtureSnapshot(coverage);
   }
+});
+
+export type DexTokenCandidate = {
+  mint: string;
+  name?: string;
+  symbol?: string;
+  iconUrl?: string;
+  pairUrl?: string;
+  liquidityUsd: number | null;
+};
+
+/**
+ * Free-text token search against DexScreener's public pair index.
+ *
+ * Only Solana pairs are returned, keyed by base mint. The mint is the identity;
+ * a ticker is display text and can be duplicated by unrelated tokens.
+ */
+export const searchDexScreenerSolana = async (
+  query: string,
+  limit = 8,
+): Promise<DexTokenCandidate[]> => {
+  const response = await fetch(
+    `${API_ROOT}/latest/dex/search?q=${encodeURIComponent(query.trim())}`,
+    { headers: { accept: 'application/json' }, next: { revalidate: 60 } },
+  );
+  if (!response.ok) {
+    throw new Error(`DexScreener search failed: ${response.status}`);
+  }
+  const payload = (await response.json()) as { pairs?: DexPair[] };
+  const pairs = Array.isArray(payload.pairs) ? payload.pairs : [];
+  const seen = new Map<string, DexTokenCandidate>();
+
+  for (const pair of pairs) {
+    if (pair.chainId !== 'solana') continue;
+    const mint = pair.baseToken?.address?.trim();
+    if (!mint) continue;
+    const candidate: DexTokenCandidate = {
+      mint,
+      ...(pair.baseToken?.name ? { name: pair.baseToken.name } : {}),
+      ...(pair.baseToken?.symbol ? { symbol: pair.baseToken.symbol } : {}),
+      ...(pair.info?.imageUrl ? { iconUrl: pair.info.imageUrl } : {}),
+      ...(pair.url ? { pairUrl: pair.url } : {}),
+      liquidityUsd:
+        typeof pair.liquidity?.usd === 'number' ? pair.liquidity.usd : null,
+    };
+    const existing = seen.get(mint);
+    if (!existing || (candidate.liquidityUsd ?? 0) > (existing.liquidityUsd ?? 0)) {
+      seen.set(mint, candidate);
+    }
+    if (seen.size >= Math.max(1, Math.min(limit, 20))) break;
+  }
+
+  return [...seen.values()].sort(
+    (a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0),
+  );
 };

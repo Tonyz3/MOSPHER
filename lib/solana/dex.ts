@@ -41,6 +41,7 @@ type DexPair = {
   volume?: Record<string, number>;
   priceChange?: Record<string, number>;
   liquidity?: { usd?: number | null };
+  info?: { imageUrl?: string };
 };
 
 const numberOrNull = (value: unknown): number | null => {
@@ -86,6 +87,7 @@ export const discoverTokenMarkets = async (
           url: pair.url ?? 'https://dexscreener.com/solana',
           ...(pair.baseToken?.symbol ? { baseSymbol: pair.baseToken.symbol } : {}),
           ...(pair.quoteToken?.symbol ? { quoteSymbol: pair.quoteToken.symbol } : {}),
+          ...(pair.info?.imageUrl ? { iconUrl: pair.info.imageUrl } : {}),
           priceUsd: numberOrNull(pair.priceUsd),
           liquidityUsd: numberOrNull(pair.liquidity?.usd),
           volume24h: numberOrNull(pair.volume?.h24),

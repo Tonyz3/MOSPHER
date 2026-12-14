@@ -1,10 +1,119 @@
 import { cache } from 'react';
-import { CoinGeckoError, TRACKED_COIN_IDS, getGlobalMarketData, getMarketData } from '@/lib/coingecko';
+import {
+  CoinGeckoError,
+  TRACKED_COIN_IDS,
+  getCoinCategories,
+  getGlobalMarketData,
+  getMarketData,
+  getTrendingCoins,
+  type CoinCategory,
+} from '@/lib/coingecko';
 import { ASSET_META } from '@/lib/content/assets';
-import type { MarketAsset, MarketGlobal, MarketSnapshot } from '@/lib/types';
+import type {
+  MarketAsset,
+  MarketGlobal,
+  MarketIntelligence,
+  MarketNarrative,
+  MarketSnapshot,
+} from '@/lib/types';
 
 export const COINGECKO_URL = 'https://www.coingecko.com';
 export const coingeckoAssetUrl = (id: string) => `${COINGECKO_URL}/en/coins/${id}`;
+export const coingeckoCategoryUrl = (id: string) => `${COINGECKO_URL}/en/categories/${id}`;
+
+/**
+ * Narratives MOSPHER tracks. Each maps to a real CoinGecko category id; no
+ * figure is invented when the category is missing. The description is editorial
+ * framing, while the market cap, volume and change come from CoinGecko.
+ */
+export const MARKET_NARRATIVES: Array<Pick<MarketNarrative, 'id' | 'label' | 'description'>> = [
+  {
+    id: 'artificial-intelligence',
+    label: 'AI',
+    description: 'Compute, agents and data markets priced as one theme.',
+  },
+  {
+    id: 'depin',
+    label: 'DePIN',
+    description: 'Physical infrastructure metered and settled on-chain.',
+  },
+  {
+    id: 'payments',
+    label: 'Payments',
+    description: 'Settlement rails and the tokens that move value.',
+  },
+  {
+    id: 'real-world-assets-rwa',
+    label: 'RWA',
+    description: 'Treasuries, credit and property represented on-chain.',
+  },
+  {
+    id: 'decentralized-finance-defi',
+    label: 'DeFi',
+    description: 'Lending, liquidity and the on-chain balance sheet.',
+  },
+  {
+    id: 'gaming',
+    label: 'Gaming',
+    description: 'In-game economies and the assets that anchor them.',
+  },
+];
+
+/**
+ * Join MOSPHER's narrative list to CoinGecko category aggregates. A missing
+ * category keeps its slot with `null` figures so the UI can say "unavailable"
+ * instead of falling back to a made-up number.
+ */
+export const buildNarratives = (categories: CoinCategory[]): MarketNarrative[] => {
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  return MARKET_NARRATIVES.map((narrative) => {
+    const category = byId.get(narrative.id);
+    return {
+      ...narrative,
+      marketCap: category?.marketCap ?? null,
+      volume24h: category?.volume24h ?? null,
+      change24h: category?.marketCapChange24h ?? null,
+      topCoinIds: category?.topCoinIds ?? [],
+    };
+  });
+};
+
+/** A plain-language recap derived only from the snapshot's own figures. */
+export const deriveDeskRecap = (input: {
+  assets: MarketAsset[];
+  global: MarketGlobal;
+  mode: MarketSnapshot['mode'];
+}): { headline: string; lines: string[] } => {
+  const { assets, global, mode } = input;
+  if (assets.length === 0) {
+    return {
+      headline: 'No market board is available.',
+      lines: ['MOSPHER does not publish a recap without a market board.'],
+    };
+  }
+
+  const sorted = [...assets].sort((a, b) => b.change24h - a.change24h);
+  const leader = sorted[0];
+  const laggard = sorted[sorted.length - 1];
+  const advancing = assets.filter((asset) => asset.change24h > 0).length;
+  const declining = assets.filter((asset) => asset.change24h < 0).length;
+  const direction = global.marketCapChange24h >= 0 ? 'up' : 'down';
+
+  return {
+    headline: `${advancing} of ${assets.length} tracked assets are advancing.`,
+    lines: [
+      `Aggregate market cap is ${direction} ${Math.abs(global.marketCapChange24h).toFixed(2)}% over 24 hours.`,
+      `${leader.symbol} leads at ${leader.change24h >= 0 ? '+' : ''}${leader.change24h.toFixed(2)}%; ${laggard.symbol} lags at ${laggard.change24h >= 0 ? '+' : ''}${laggard.change24h.toFixed(2)}%.`,
+      `BTC dominance is ${global.btcDominance.toFixed(1)}%${
+        global.source === 'coingecko' ? ' of the global market' : ' of the tracked assets'
+      }.`,
+      mode === 'live'
+        ? 'Figures are live CoinGecko values, cached for 30–60 seconds.'
+        : 'Figures are labelled sample values because CoinGecko was unreachable.',
+      `${declining} asset${declining === 1 ? '' : 's'} declining. This recap is generated from the figures on this page, not written by AI.`,
+    ],
+  };
+};
 
 /** Deterministic PRNG so sample charts stay stable between server and client renders. */
 const mulberry32 = (seed: number) => () => {
@@ -91,9 +200,11 @@ export const getMarketSnapshot = cache(async (): Promise<MarketSnapshot> => {
   };
 
   try {
-    const [live, globalResponse] = await Promise.all([
+    const [live, globalResponse, trending, categories] = await Promise.all([
       getMarketData(),
       getGlobalMarketData().catch(() => null),
+      getTrendingCoins().catch(() => null),
+      getCoinCategories().catch(() => null),
     ]);
 
     const usable = Array.isArray(live)
@@ -162,7 +273,29 @@ export const getMarketSnapshot = cache(async (): Promise<MarketSnapshot> => {
         }
       : deriveGlobal(assets);
 
-    return { assets, mode: 'live', updatedAt: new Date().toISOString(), global };
+    const intelligence: MarketIntelligence | undefined =
+      trending || categories
+        ? {
+            source: 'coingecko',
+            updatedAt: new Date().toISOString(),
+            trending: (trending ?? []).slice(0, 7),
+            narratives: buildNarratives(categories ?? []),
+            ...(trending && categories
+              ? {}
+              : {
+                  notice:
+                    'Part of the CoinGecko intelligence feed is unavailable right now. Available figures are still live; missing ones are marked unavailable.',
+                }),
+          }
+        : undefined;
+
+    return {
+      assets,
+      mode: 'live',
+      updatedAt: new Date().toISOString(),
+      global,
+      ...(intelligence ? { intelligence } : {}),
+    };
   } catch (error) {
     return { ...fallback, notice: fallbackNotice(error) };
   }

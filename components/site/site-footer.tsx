@@ -15,7 +15,7 @@ export function SiteFooter() {
   return (
     <footer className="mt-20 border-t border-line bg-ink-raised/40">
       <div className="shell py-14 lg:py-16">
-        <div className="grid gap-12 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <Logo size="lg" />
             <p className="mt-6 max-w-sm font-display text-[clamp(1.5rem,2.6vw,1.9rem)] leading-[1.15] text-paper">

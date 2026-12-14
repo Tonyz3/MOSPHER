@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { WalletRoot } from '@/components/solana/wallet-root';
 import { site } from '@/lib/content/site';
+import { solanaCluster } from '@/lib/solana/config';
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -57,7 +59,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <noscript>
           <style>{'.reveal{opacity:1;transform:none}'}</style>
         </noscript>
-        {children}
+        <WalletRoot cluster={solanaCluster()}>{children}</WalletRoot>
       </body>
     </html>
   );

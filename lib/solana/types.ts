@@ -31,6 +31,8 @@ export interface DexMarket {
   url: string;
   baseSymbol?: string;
   quoteSymbol?: string;
+  /** Token icon reported by the DEX index, when one exists. */
+  iconUrl?: string;
   priceUsd: number | null;
   liquidityUsd: number | null;
   volume24h: number | null;
@@ -49,7 +51,29 @@ export interface TokenMarketSnapshot {
 
 export type PaymentAsset = 'SOL' | 'USDC';
 
-export type PaymentIntentStatus = 'pending' | 'verified' | 'expired' | 'failed';
+/**
+ * Why a payment exists. Publication fees and paid promotion share one intent
+ * and receipt model so a signature can never settle two services.
+ */
+export type PaymentPurpose =
+  | 'publication_fee'
+  | 'featured_placement'
+  | 'sponsored_campaign'
+  | 'premium_service';
+
+/**
+ * `verified` is the internal settled state and is displayed as "Confirmed".
+ * `submitted` and `confirming` are observable progress states; `under_review`
+ * is reserved for disputed or manually reviewed payments.
+ */
+export type PaymentIntentStatus =
+  | 'pending'
+  | 'submitted'
+  | 'confirming'
+  | 'verified'
+  | 'failed'
+  | 'expired'
+  | 'under_review';
 
 /**
  * The server-side intent. Amounts are fixed by the server and never accepted
@@ -58,8 +82,12 @@ export type PaymentIntentStatus = 'pending' | 'verified' | 'expired' | 'failed';
  */
 export interface PaymentIntent {
   id: string;
+  /** Publication the payment relates to. Kept as `articleId` for compatibility. */
   articleId: string;
   creatorId: string;
+  purpose: PaymentPurpose;
+  campaignId?: string;
+  serviceKey: string;
   asset: PaymentAsset;
   amount: string;
   amountBaseUnits: string;
@@ -82,6 +110,9 @@ export interface PaymentIntent {
 export interface PaymentIntentView {
   id: string;
   articleId: string;
+  purpose: PaymentPurpose;
+  campaignId?: string;
+  serviceKey: string;
   asset: PaymentAsset;
   amount: string;
   cluster: SolanaCluster;
@@ -99,6 +130,9 @@ export interface VerifiedPayment {
   intentId: string;
   articleId: string;
   creatorId: string;
+  purpose: PaymentPurpose;
+  campaignId?: string;
+  serviceKey: string;
   asset: PaymentAsset;
   amount: string;
   amountBaseUnits: string;
@@ -127,7 +161,37 @@ export interface PublicSolanaConfig {
   explorerCluster: 'devnet' | 'testnet' | '' ;
   paymentsAvailable: boolean;
   unavailableReason?: string;
-  pumpfun: PumpFunStatus;
+}
+
+/**
+ * A token candidate returned by the discovery search. `verified` means the mint
+ * was resolved against the configured cluster; a name/symbol match alone is not
+ * identity. `coingeckoId` is attached only when CoinGecko maps the coin to the
+ * same Solana mint.
+ */
+export interface TokenSearchCandidate {
+  mint: string;
+  name?: string;
+  symbol?: string;
+  decimals?: number;
+  program?: TokenProgram;
+  metadataSource?: MetadataSource;
+  cluster: SolanaCluster;
+  verified: boolean;
+  coingeckoId?: string;
+  iconUrl?: string;
+  sources: Array<'mint' | 'dexscreener' | 'coingecko'>;
+  markets?: TokenMarketSnapshot;
+  note?: string;
+}
+
+export interface TokenSearchResult {
+  query: string;
+  cluster: SolanaCluster;
+  candidates: TokenSearchCandidate[];
+  /** Upstream or validation context, e.g. CoinGecko rate limiting. */
+  notice?: string;
+  searchedAt: string;
 }
 
 export interface PumpFunStatus {

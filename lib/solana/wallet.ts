@@ -95,10 +95,18 @@ export const issueWalletChallenge = (input: {
   };
 };
 
-export const verifyWalletChallengeToken = (
+export type VerifiedWalletChallenge = {
+  message: string;
+  userId: string;
+  walletAddress: string;
+  nonce: string;
+  expiresAt: number;
+};
+
+export const verifyWalletChallenge = (
   token: string,
   expected: { userId: string; walletAddress: string },
-): string => {
+): VerifiedWalletChallenge => {
   const [encoded, signature] = token.split('.');
   if (!encoded || !signature || !hmacMatches(signature, sign(encoded))) {
     throw new PublishingError('VALIDATION', 'The wallet challenge is invalid. Request a new one.');
@@ -120,8 +128,19 @@ export const verifyWalletChallengeToken = (
   if (payload.walletAddress !== expected.walletAddress) {
     throw new PublishingError('VALIDATION', 'The connected wallet does not match the challenge.');
   }
-  return challengeMessage(payload);
+  return {
+    message: challengeMessage(payload),
+    userId: payload.userId,
+    walletAddress: payload.walletAddress,
+    nonce: payload.nonce,
+    expiresAt: payload.expiresAt,
+  };
 };
+
+export const verifyWalletChallengeToken = (
+  token: string,
+  expected: { userId: string; walletAddress: string },
+): string => verifyWalletChallenge(token, expected).message;
 
 /**
  * Verifies an Ed25519 signature over the exact UTF-8 challenge message.

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getMyArticle, updateArticle } from '@/lib/publishing/articles';
+import { deleteArticle, getMyArticle, updateArticle } from '@/lib/publishing/articles';
 import { errorResponse, noStore, readJson } from '@/lib/publishing/http';
 import { validateArticleInput } from '@/lib/publishing/validation';
 
@@ -27,6 +27,19 @@ export async function PATCH(
     const input = validateArticleInput(await readJson(request));
     const article = await updateArticle(id, input);
     return NextResponse.json({ article }, { headers: noStore });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { id } = await params;
+    const result = await deleteArticle(id);
+    return NextResponse.json(result, { headers: noStore });
   } catch (error) {
     return errorResponse(error);
   }

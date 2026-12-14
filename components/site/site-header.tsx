@@ -7,6 +7,7 @@ import { ArrowUpRight, Menu, Search, X } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
 import { MarketTicker } from '@/components/site/market-ticker';
 import { SearchDialog } from '@/components/site/search-dialog';
+import { WalletMenu } from '@/components/solana/wallet-menu';
 import { site } from '@/lib/content/site';
 import type { MarketAsset, MarketMode } from '@/lib/types';
 
@@ -14,10 +15,12 @@ export function SiteHeader({
   assets,
   mode,
   updatedAt,
+  editionDate,
 }: {
   assets: MarketAsset[];
   mode: MarketMode;
   updatedAt?: string;
+  editionDate: string;
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -91,7 +94,7 @@ export function SiteHeader({
             <div className="flex items-center gap-4">
               <span className="text-paper-dim">{site.edition}</span>
               <span className="hidden h-3 w-px bg-line md:block" aria-hidden="true" />
-              <span className="hidden md:block">Wednesday, 02 December 2026</span>
+              <span className="hidden md:block">{editionDate}</span>
               <span className="hidden h-3 w-px bg-line lg:block" aria-hidden="true" />
               <span className="hidden lg:block">Independent · Solana-native</span>
             </div>
@@ -116,7 +119,9 @@ export function SiteHeader({
 
         <div
           className={`shell flex items-center justify-between gap-5 transition-[height] duration-300 ${
-            scrolled ? 'h-14' : 'h-16 lg:h-[76px]'
+            scrolled
+              ? 'h-[var(--height-nav-compact)]'
+              : 'h-[var(--height-nav)] lg:h-[var(--height-nav-wide)]'
           }`}
         >
           <div className="flex min-w-0 items-center gap-4">
@@ -150,10 +155,18 @@ export function SiteHeader({
               Sign in
             </Link>
 
+            <div className="hidden md:block">
+              <WalletMenu />
+            </div>
+
             <Link href="/studio" className="btn btn-primary hidden h-9 px-4 text-[11px] sm:inline-flex">
               Publish
               <ArrowUpRight size={13} />
             </Link>
+
+            <div className="md:hidden">
+              <WalletMenu compact />
+            </div>
 
             <button
               type="button"
@@ -169,7 +182,7 @@ export function SiteHeader({
 
         <div className="border-t border-line">
           <div
-            className={`shell no-scrollbar flex items-center gap-6 overflow-x-auto transition-[height] duration-300 ${
+            className={`shell no-scrollbar flex items-center gap-6 overflow-x-auto transition-[height] duration-300 max-lg:scroll-fade-r ${
               scrolled ? 'h-9' : 'h-10'
             }`}
           >
@@ -283,6 +296,7 @@ export function SiteHeader({
               >
                 <Search size={14} /> Search MOSPHER
               </button>
+              <WalletMenu full />
             </div>
 
             <div className="mt-auto pt-10">

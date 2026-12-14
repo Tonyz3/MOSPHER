@@ -50,7 +50,8 @@ export function MarketTable({
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      {/* See token-board.tsx: the positioned scroller confines `.sr-only` labels. */}
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[420px] border-collapse text-left">
           <thead>
             <tr className="border-b border-line">

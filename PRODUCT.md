@@ -238,7 +238,7 @@ No advertising in the editorial feed. Commercial placements, if introduced, must
 
 ## 12. Data integrity rules
 
-- Live prices: server-side CoinGecko request, keyless by default with an optional server-only demo key; 30–60-second revalidation.
+- Live prices: server-side CoinGecko request, keyless by default with an optional server-only Demo or paid Analyst/Pro key; `COINGECKO_API_TIER=pro` selects the paid `pro-api` host and `x-cg-pro-api-key` header; 30–60-second revalidation.
 - If CoinGecko is unreachable: `mode: "sample"`, badge in the ticker, notice on the table, note on asset pages and the API response.
 - Global aggregates come from CoinGecko `/global`; tracked-only fallbacks are labelled tracked, never global.
 - Sentiment comes from Alternative.me; an unreachable feed says so rather than estimating a number.

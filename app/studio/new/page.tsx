@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { StoryEditor } from '@/components/studio/story-editor';
+import { getEventSummaries } from '@/lib/events/public';
 import { getMyArticle } from '@/lib/publishing/articles';
 import { getCurrentProfile } from '@/lib/publishing/auth';
 import { publishingBackend } from '@/lib/publishing/config';
@@ -33,11 +34,18 @@ export default async function NewStoryPage({
     }
   }
 
+  const events = (await getEventSummaries()).map((event) => ({
+    slug: event.slug,
+    title: event.title,
+    state: event.state,
+  }));
+
   return (
     <StoryEditor
       article={article}
       backend={publishingBackend()}
       solanaConfig={publicSolanaConfig()}
+      events={events}
     />
   );
 }

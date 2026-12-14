@@ -1,0 +1,21 @@
+{
+  "name": "bigint-buffer",
+  "version": "1.1.6",
+  "description": "Pure JavaScript drop-in replacement for bigint-buffer. No native binding, no CVE-2025-3194 path.",
+  "main": "dist/node.js",
+  "browser": "dist/node.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/no2chem/bigint-buffer.git"
+  },
+  "engines": {
+    "node": ">= 18.0.0"
+  }
+}

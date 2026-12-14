@@ -1,19 +1,28 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Sparkline } from '@/components/ui/sparkline';
 import { PriceChart } from '@/components/markets/price-chart';
 import { StoryMini } from '@/components/site/story-card';
-import { events } from '@/lib/content/events';
+import { getEventSummaries } from '@/lib/events/public';
 import { ASSET_META } from '@/lib/content/assets';
-import { stories } from '@/lib/content/stories';
+import { getPublishedStories } from '@/lib/publishing/public';
 import { formatCompact, formatCurrency, formatDateTime, formatPercent } from '@/lib/format';
 import { coingeckoAssetUrl, getMarketSnapshot } from '@/lib/markets';
 import { buildMetadata } from '@/lib/seo';
 import { Delta } from '@/components/ui/delta';
 
+/**
+ * Asset pages are prerendered for the tracked symbols and revalidated every
+ * minute, so a new creator report appears in "Reporting that cites …" without
+ * a rebuild. Canonical URLs remain lowercase; `dynamicParams = false` means an
+ * unknown ticker 404s at the routing layer with a real 404 status instead of a
+ * soft 404 from a streamed not-found boundary. An uppercase ticker is
+ * 308-redirected to the lowercase canonical URL in `middleware.ts`.
+ */
 export const dynamicParams = false;
+export const revalidate = 60;
 
 export function generateStaticParams() {
   return ASSET_META.map((asset) => ({ symbol: asset.symbol.toLowerCase() }));
@@ -22,7 +31,9 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ symbol: string }> }) {
   const { symbol } = await params;
   const meta = ASSET_META.find((entry) => entry.symbol.toLowerCase() === symbol.toLowerCase());
-  if (!meta) return buildMetadata({ title: 'Asset not found', path: `/markets/${symbol}`, noIndex: true });
+  if (!meta || symbol !== meta.symbol.toLowerCase()) {
+    return buildMetadata({ title: 'Asset not found', path: `/markets/${symbol}`, noIndex: true });
+  }
 
   return buildMetadata({
     title: `${meta.name} (${meta.symbol})`,
@@ -34,14 +45,18 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
 export default async function AssetPage({ params }: { params: Promise<{ symbol: string }> }) {
   const { symbol } = await params;
   const meta = ASSET_META.find((entry) => entry.symbol.toLowerCase() === symbol.toLowerCase());
-  if (!meta) notFound();
+  if (!meta || symbol !== meta.symbol.toLowerCase()) notFound();
 
-  const snapshot = await getMarketSnapshot();
+  const [snapshot, stories, eventSummaries] = await Promise.all([
+    getMarketSnapshot(),
+    getPublishedStories(),
+    getEventSummaries(),
+  ]);
   const asset = snapshot.assets.find((entry) => entry.id === meta.id);
   if (!asset) notFound();
 
   const related = stories.filter((story) => story.assets.includes(asset.symbol));
-  const relatedEvents = events.filter((event) => event.assets.includes(asset.symbol));
+  const relatedEvents = eventSummaries.filter((event) => event.assets.includes(asset.symbol));
 
   return (
     <>
@@ -116,7 +131,7 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
         </div>
       </div>
 
-      <div className="shell grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:py-12">
+      <div className="shell grid grid-cols-1 gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:py-12">
         <div className="min-w-0">
           <div className="border border-line bg-panel/20 p-4">
             <div className="flex items-center justify-between border-b border-line pb-2">
@@ -202,7 +217,7 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
               </Link>
             </div>
             {related.length ? (
-              <div className="mt-2 grid gap-6 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-1 gap-6 sm:grid-cols-2">
                 {related.map((story) => (
                   <div key={story.slug} className="border-b border-line sm:border-b-0">
                     <StoryMini story={story} />
@@ -237,12 +252,12 @@ export default async function AssetPage({ params }: { params: Promise<{ symbol: 
               <ul className="mt-3 divide-y divide-line">
                 {relatedEvents.map((event) => (
                   <li key={event.slug}>
-                    <Link href={`/events#${event.slug}`} className="group block py-3">
+                    <Link href={`/events/${event.slug}`} className="group block py-3">
                       <p className="text-[12px] leading-snug text-paper-dim group-hover:text-signal">
                         {event.title}
                       </p>
                       <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                        {event.status} · {event.timeline.length} entries
+                        {event.state} · {event.timelineCount} entries
                       </p>
                     </Link>
                   </li>

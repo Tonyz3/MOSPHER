@@ -1,9 +1,36 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { Check, Save } from 'lucide-react';
+import { ArrowUpRight, Check, Save, ShieldCheck } from 'lucide-react';
 import type { BackendMode, PublishingProfile } from '@/lib/publishing/types';
+
+type ProfileFields = {
+  displayName: string;
+  username: string;
+  bio: string;
+  expertise: string;
+  location: string;
+  avatarUrl: string;
+  websiteUrl: string;
+  twitterUrl: string;
+  telegramUrl: string;
+  otherUrl: string;
+};
+
+const fieldsFrom = (profile: PublishingProfile): ProfileFields => ({
+  displayName: profile.displayName,
+  username: profile.username,
+  bio: profile.bio,
+  expertise: profile.expertise ?? '',
+  location: profile.location ?? '',
+  avatarUrl: profile.avatarUrl ?? '',
+  websiteUrl: profile.websiteUrl ?? '',
+  twitterUrl: profile.twitterUrl ?? '',
+  telegramUrl: profile.telegramUrl ?? '',
+  otherUrl: profile.otherUrl ?? '',
+});
 
 export function ProfileForm({
   profile,
@@ -13,13 +40,16 @@ export function ProfileForm({
   backend: BackendMode;
 }) {
   const router = useRouter();
-  const [displayName, setDisplayName] = useState(profile.displayName);
-  const [username, setUsername] = useState(profile.username);
-  const [bio, setBio] = useState(profile.bio);
+  const [fields, setFields] = useState<ProfileFields>(fieldsFrom(profile));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const set = <K extends keyof ProfileFields>(key: K, value: ProfileFields[K]) => {
+    setFields((current) => ({ ...current, [key]: value }));
+    setSaved(false);
+  };
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -31,7 +61,7 @@ export function ProfileForm({
       const response = await fetch('/api/studio/profile', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ displayName, username, bio }),
+        body: JSON.stringify(fields),
       });
       const payload = (await response.json()) as {
         error?: string;
@@ -51,51 +81,55 @@ export function ProfileForm({
     }
   };
 
+  const textField = (
+    key: keyof ProfileFields,
+    label: string,
+    options: {
+      placeholder?: string;
+      hint?: string;
+      type?: string;
+      prefix?: string;
+      maxLength?: number;
+    } = {},
+  ) => (
+    <div>
+      <label htmlFor={`profile-${key}`} className="label">
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
+        {options.prefix && <span className="font-mono text-[12px] text-faint">{options.prefix}</span>}
+        <input
+          id={`profile-${key}`}
+          type={options.type ?? 'text'}
+          className="input"
+          value={fields[key]}
+          maxLength={options.maxLength}
+          onChange={(event) => set(key, event.target.value)}
+          placeholder={options.placeholder}
+          aria-invalid={Boolean(errors[key])}
+          autoComplete="off"
+        />
+      </div>
+      {errors[key] ? (
+        <p className="mt-1.5 text-[11px] text-down">{errors[key]}</p>
+      ) : options.hint ? (
+        <p className="mt-1.5 text-[10px] text-faint">{options.hint}</p>
+      ) : null}
+    </div>
+  );
+
   return (
-    <form onSubmit={onSubmit} className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <form onSubmit={onSubmit} className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
       <div className="border border-line bg-panel/20 p-4 sm:p-5">
         <div className="space-y-4">
-          <div>
-            <label htmlFor="profile-name" className="label">
-              Display name
-            </label>
-            <input
-              id="profile-name"
-              className="input"
-              value={displayName}
-              onChange={(event) => {
-                setDisplayName(event.target.value);
-                setSaved(false);
-              }}
-              aria-invalid={Boolean(errors.displayName)}
-            />
-            {errors.displayName && (
-              <p className="mt-1.5 text-[11px] text-down">{errors.displayName}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="profile-username" className="label">
-              Username
-            </label>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[12px] text-faint">@</span>
-              <input
-                id="profile-username"
-                className="input"
-                value={username}
-                onChange={(event) => {
-                  setUsername(event.target.value.toLowerCase());
-                  setSaved(false);
-                }}
-                aria-invalid={Boolean(errors.username)}
-                autoComplete="username"
-              />
-            </div>
-            <p className="mt-1.5 text-[10px] text-faint">
-              Appears on every byline. 3–30 lowercase letters, numbers, hyphens or underscores.
-            </p>
-            {errors.username && <p className="mt-1.5 text-[11px] text-down">{errors.username}</p>}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {textField('displayName', 'Display name', {
+              hint: 'The name readers see on your byline.',
+            })}
+            {textField('username', 'Username', {
+              prefix: '@',
+              hint: '3–30 lowercase letters, numbers, hyphens or underscores.',
+            })}
           </div>
 
           <div>
@@ -106,11 +140,8 @@ export function ProfileForm({
               id="profile-bio"
               rows={5}
               className="input min-h-[120px] py-3"
-              value={bio}
-              onChange={(event) => {
-                setBio(event.target.value);
-                setSaved(false);
-              }}
+              value={fields.bio}
+              onChange={(event) => set('bio', event.target.value)}
               placeholder="What do you cover, and how do you report it?"
               aria-invalid={Boolean(errors.bio)}
             />
@@ -118,11 +149,54 @@ export function ProfileForm({
               {errors.bio ? (
                 <p className="text-[11px] text-down">{errors.bio}</p>
               ) : (
-                <p className="text-[10px] text-faint">
-                  Shown on your creator profile when public profiles ship.
-                </p>
+                <p className="text-[10px] text-faint">Shown on your public creator profile.</p>
               )}
-              <span className="font-mono text-[9px] text-faint">{bio.length}/400</span>
+              <span className="font-mono text-[9px] text-faint">{fields.bio.length}/400</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {textField('expertise', 'Expertise · self-declared', {
+              placeholder: 'Solana · payments · policy',
+              hint: 'A beat you declare. This is not a verified credential.',
+              maxLength: 120,
+            })}
+            {textField('location', 'Location', {
+              placeholder: 'Lagos',
+              maxLength: 80,
+            })}
+          </div>
+
+          <div>
+            <label htmlFor="profile-avatarUrl" className="label">
+              Avatar URL
+            </label>
+            <input
+              id="profile-avatarUrl"
+              className="input"
+              value={fields.avatarUrl}
+              onChange={(event) => set('avatarUrl', event.target.value)}
+              placeholder="https://… or /api/media/…"
+              aria-invalid={Boolean(errors.avatarUrl)}
+            />
+            {errors.avatarUrl ? (
+              <p className="mt-1.5 text-[11px] text-down">{errors.avatarUrl}</p>
+            ) : (
+              <p className="mt-1.5 text-[10px] text-faint">
+                Optional image. Initials are used when this is blank.
+              </p>
+            )}
+          </div>
+
+          <div className="border-t border-line pt-4">
+            <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-faint">
+              Public links
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {textField('websiteUrl', 'Website', { placeholder: 'https://your.site' })}
+              {textField('twitterUrl', 'X / Twitter', { placeholder: 'https://x.com/handle' })}
+              {textField('telegramUrl', 'Telegram', { placeholder: 'https://t.me/handle' })}
+              {textField('otherUrl', 'Other', { placeholder: 'https://…' })}
             </div>
           </div>
 
@@ -144,10 +218,19 @@ export function ProfileForm({
               <Save size={13} /> {saving ? 'Saving…' : 'Save profile'}
             </button>
             {saved && (
-              <span role="status" className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-up">
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-up"
+              >
                 <Check size={11} /> Saved
               </span>
             )}
+            <Link
+              href={`/creators/${profile.username}`}
+              className="ml-auto inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.1em] text-signal hover:text-paper"
+            >
+              View public profile <ArrowUpRight size={11} />
+            </Link>
           </div>
         </div>
       </div>
@@ -157,7 +240,7 @@ export function ProfileForm({
           <h2 className="font-mono text-[9px] uppercase tracking-[0.16em] text-paper">Account</h2>
           <dl className="mt-3 space-y-3">
             {[
-              { term: 'Email', value: profile.email ?? 'Managed by Supabase Auth' },
+              { term: 'Email', value: profile.email ?? 'Managed by your MOSPHER account' },
               { term: 'Role', value: profile.role === 'editor' ? 'Editor' : 'Creator' },
               {
                 term: 'Created',
@@ -179,11 +262,25 @@ export function ProfileForm({
           </dl>
         </section>
 
+        <section className="border border-line p-4">
+          <h2 className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-paper">
+            <ShieldCheck size={12} className="text-faint" /> Verification
+          </h2>
+          <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+            {profile.verification === 'verified'
+              ? 'Your identity has been verified by the editorial team.'
+              : 'Unverified. Expertise is self-declared until an editor verifies your identity.'}
+          </p>
+          <p className="mt-2 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+            Never granted automatically
+          </p>
+        </section>
+
         <section className="border border-line bg-panel/30 p-4">
           <p className="font-mono text-[8px] uppercase leading-relaxed tracking-[0.1em] text-faint">
             {backend === 'supabase'
-              ? 'Profile rows live in Supabase and are protected by row-level security. Only you can update your own row.'
-              : 'Profile rows live in the local development store. Supabase is not configured in this environment.'}
+              ? 'Only you can update your profile. Account and verification details are stored securely.'
+              : 'This profile is stored in the preview workspace for this session environment.'}
           </p>
         </section>
       </aside>

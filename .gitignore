@@ -13,13 +13,34 @@ next-env.d.ts
 build/
 dist/
 
-# Environment
-.env
-.env.local
-.env*.local
+# Environment (keep the documented example)
+.env*
+!.env.example
+
+# Secrets and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+.npmrc
+.pypirc
 
 # Local publishing fallback (development only)
 .data/
+.e2e-data/
+.e2e-browsers/
+
+# Local audit artifacts (screenshots, findings, temporary stores)
+.audit-data/
+.audit-shots/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
 
 # Logs
 npm-debug.log*
@@ -38,3 +59,4 @@ Thumbs.db
 coverage/
 .vercel/
 *.log
+*.tmp

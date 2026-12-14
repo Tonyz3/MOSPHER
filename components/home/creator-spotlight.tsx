@@ -5,7 +5,7 @@ import type { CreatorProfile } from '@/lib/types';
 
 export function CreatorSpotlight({ creators }: { creators: CreatorProfile[] }) {
   return (
-    <div className="grid border-l border-t border-line sm:grid-cols-2 md:grid-cols-3">
+    <div className="grid grid-cols-1 border-l border-t border-line sm:grid-cols-2 md:grid-cols-3">
       {creators.map((creator, index) => {
         const latest = stories.find((story) => story.slug === creator.latestSlug);
         return (

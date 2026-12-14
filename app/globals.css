@@ -67,6 +67,16 @@
   --radius-sm: 2px;
   --radius-md: 4px;
 
+  /* Layout rhythm — shared by the marketing shell and the studio frame. */
+  --width-shell: 1280px;
+  --width-studio-sidebar: 236px;
+  --spacing-page: clamp(1.15rem, 4vw, 3.5rem);
+  --height-nav: 4rem;
+  --height-nav-wide: 76px;
+  --height-nav-compact: 3.5rem;
+  --height-utility: 2rem;
+  --height-desknav: 2.5rem;
+
   --animate-marquee: marquee 54s linear infinite;
   --animate-orbit: orbit 26s linear infinite;
   --animate-orbit-slow: orbit 46s linear infinite reverse;
@@ -252,9 +262,9 @@
 @layer components {
   .shell {
     width: 100%;
-    max-width: 1280px;
+    max-width: var(--width-shell);
     margin-inline: auto;
-    padding-inline: clamp(1.15rem, 4vw, 3.5rem);
+    padding-inline: var(--spacing-page);
   }
 
   .eyebrow {
@@ -624,6 +634,11 @@
 
 @utility mask-fade-x {
   mask-image: linear-gradient(to right, transparent, black 14%, black 86%, transparent);
+}
+
+/* Right-edge cue for horizontal tab/nav strips on narrow screens. */
+@utility scroll-fade-r {
+  mask-image: linear-gradient(to right, black calc(100% - 1.75rem), transparent 100%);
 }
 
 @utility no-scrollbar {

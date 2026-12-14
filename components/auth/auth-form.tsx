@@ -95,7 +95,7 @@ export function AuthForm({
           One more step.
         </h2>
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
-          Supabase sent a confirmation link to <span className="text-paper">{form.email}</span>.
+          We sent a confirmation link to <span className="text-paper">{form.email}</span>.
           Open it, then sign in to reach the Creator Studio. No draft is visible until the
           account is confirmed.
         </p>
@@ -120,13 +120,16 @@ export function AuthForm({
         </p>
       )}
 
+      <p className="mb-2 font-mono text-[9px] uppercase tracking-[0.16em] text-signal">
+        Email &amp; password
+      </p>
       <h1 className="font-display text-[clamp(2rem,4vw,2.7rem)] leading-none text-paper">
         {mode === 'login' ? 'Welcome back.' : 'Create your account.'}
       </h1>
-      <p className="mt-2 text-[12.5px] text-muted">
+      <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
         {mode === 'login'
-          ? 'Sign in to your drafts, verification queue and publication.'
-          : 'Publish with MOSPHER. Free to create; every story carries its sources and verification state.'}
+          ? 'Sign in with the email and password you registered to reach your drafts, verification queue and publication.'
+          : 'Create your creator account with an email and password. Free to start; every story carries its sources and verification state.'}
       </p>
 
       <div className="mt-7 space-y-4">
@@ -262,10 +265,15 @@ export function AuthForm({
         {!loading && <ArrowRight size={14} />}
       </button>
 
-      <p className="mt-3 text-center font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">
+      <p className="mt-4 text-center text-[10.5px] leading-relaxed text-faint">
+        No wallet needed. Wallet connection is optional, separate from your account, and only
+        used for payments or payouts.
+      </p>
+
+      <p className="mt-2 text-center font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">
         {backend === 'supabase'
-          ? 'Accounts and sessions handled by Supabase Auth'
-          : 'Local development store · Supabase is not configured'}
+          ? 'Email and password · accounts secured by MOSPHER'
+          : 'Development preview · accounts stored locally'}
       </p>
 
       <p className="mt-6 border-t border-line pt-4 text-center text-[11.5px] text-muted">

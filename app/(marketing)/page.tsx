@@ -1,22 +1,28 @@
 import Link from 'next/link';
 import { ArrowUpRight, Fingerprint, ShieldCheck } from 'lucide-react';
-import { CreatorSpotlight } from '@/components/home/creator-spotlight';
+import { DiscoverySpotlight } from '@/components/home/discovery-spotlight';
+import { FeaturedCreators } from '@/components/home/featured-creators';
 import { MarketIntelligence } from '@/components/home/market-intelligence';
 import { StandardsLadder } from '@/components/home/standards-ladder';
 import { TokenBoard } from '@/components/home/token-board';
 import { NewsletterForm } from '@/components/site/newsletter-form';
-import { Byline, AssetChips, StoryMini } from '@/components/site/story-card';
+import { Byline, AssetChips, StoryMini, SponsorshipLabel } from '@/components/site/story-card';
 import { StoryVisual } from '@/components/site/story-visual';
 import { VerificationBadge } from '@/components/ui/verification-badge';
 import { Button } from '@/components/ui/button';
 import { Reveal } from '@/components/ui/reveal';
 import { SectionHeading } from '@/components/ui/section-heading';
-import { creators, mostReadStories } from '@/lib/content/creators';
-import { events } from '@/lib/content/events';
+import { mostReadStories } from '@/lib/content/creators';
+import { getDiscoveryFeed } from '@/lib/discovery/data';
 import { featuredStory } from '@/lib/content/stories';
+import {
+  EventStateBadge,
+  EventVerificationBadge,
+} from '@/components/events/event-badges';
+import { getEventSummaries } from '@/lib/events/public';
 import { site } from '@/lib/content/site';
 import { formatDate, formatRelative } from '@/lib/format';
-import { getMarketSnapshot } from '@/lib/markets';
+import { getMarketSnapshot, deriveDeskRecap } from '@/lib/markets';
 import { getPublishedStories } from '@/lib/publishing/public';
 import { buildMetadata } from '@/lib/seo';
 import { getSentiment } from '@/lib/sentiment';
@@ -25,21 +31,17 @@ import { getTokenSnapshot } from '@/lib/dexscreener';
 export const metadata = buildMetadata({ path: '/' });
 export const dynamic = 'force-dynamic';
 
-const eventStatusTone = {
-  developing: 'text-signal border-signal/40',
-  confirmed: 'text-up border-up/40',
-  resolved: 'text-paper border-line-strong',
-  disputed: 'text-down border-down/40',
-} as const;
-
 export default async function HomePage() {
-  const [snapshot, sentiment, tokens, allStories] = await Promise.all([
+  const [snapshot, sentiment, tokens, allStories, eventSummaries, discovery] = await Promise.all([
     getMarketSnapshot(),
     getSentiment(),
     getTokenSnapshot(),
     getPublishedStories(),
+    getEventSummaries(),
+    getDiscoveryFeed(),
   ]);
-  const { assets, mode, updatedAt, global, notice } = snapshot;
+  const { assets, mode, updatedAt, global, notice, intelligence } = snapshot;
+  const recap = deriveDeskRecap({ assets, global, mode });
 
   const lead =
     allStories.find((story) => story.featured && story.verification !== 'retracted') ??
@@ -47,8 +49,16 @@ export default async function HomePage() {
     featuredStory;
   const latest = allStories.filter((story) => story.slug !== lead.slug).slice(0, 5);
   const secondary = allStories.filter((story) => story.slug !== lead.slug).slice(0, 3);
-  const leadEvent = events.find((event) => event.slug === lead.eventSlug) ?? events[0];
+  const leadEvent =
+    eventSummaries.find((event) => event.slug === lead.eventSlug) ?? eventSummaries[0];
   const advancing = assets.filter((asset) => asset.change24h > 0).length;
+  const developingEvents = discovery.events.length
+    ? discovery.events.map((ranked) => ranked.event)
+    : eventSummaries.filter((event) => event.state === 'ongoing');
+  const rankedTokens =
+    discovery.availability.tokens && discovery.tokens.length > 0
+      ? { ...tokens, tokens: discovery.tokens.map((ranked) => ranked.token) }
+      : tokens;
 
   return (
     <>
@@ -61,6 +71,7 @@ export default async function HomePage() {
             <span className="flex items-center gap-2 text-signal">
               <span className="h-1 w-1 animate-blink rounded-full bg-signal" aria-hidden="true" />
               Top story · {lead.category}
+              {lead.sponsored && <span className="text-faint"> · Sponsored placement</span>}
             </span>
             <span className="flex items-center gap-2">
               <span>{formatDate(new Date().toISOString())}</span>
@@ -83,6 +94,7 @@ export default async function HomePage() {
 
               <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <Byline story={lead} />
+                <SponsorshipLabel story={lead} />
                 <span className="text-faint">·</span>
                 <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
                   {formatRelative(lead.publishedAt)}
@@ -156,23 +168,25 @@ export default async function HomePage() {
                 ))}
               </div>
 
-              <Link
-                href={`/events#${leadEvent.slug}`}
-                className="group mt-5 block border border-line bg-panel/50 p-4 transition-colors hover:border-line-strong"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[9px] uppercase tracking-[0.15em] text-signal">
-                    Event watch
-                  </span>
-                  <ArrowUpRight size={12} className="text-faint group-hover:text-signal" />
-                </div>
-                <p className="mt-2 font-display text-[1.2rem] leading-snug text-paper group-hover:text-signal">
-                  {leadEvent.title}
-                </p>
-                <p className="mt-1.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                  {leadEvent.timeline.length} dated entries · {leadEvent.sourceCount} sources
-                </p>
-              </Link>
+              {leadEvent && (
+                <Link
+                  href={`/events/${leadEvent.slug}`}
+                  className="group mt-5 block border border-line bg-panel/50 p-4 transition-colors hover:border-line-strong"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase tracking-[0.15em] text-signal">
+                      Event watch
+                    </span>
+                    <ArrowUpRight size={12} className="text-faint group-hover:text-signal" />
+                  </div>
+                  <p className="mt-2 font-display text-[1.2rem] leading-snug text-paper group-hover:text-signal">
+                    {leadEvent.title}
+                  </p>
+                  <p className="mt-1.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+                    {leadEvent.timelineCount} dated entries · {leadEvent.sourceCount} sources
+                  </p>
+                </Link>
+              )}
 
               <div className="mt-5 border-t border-line pt-4">
                 <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-faint">Most read</p>
@@ -222,7 +236,7 @@ export default async function HomePage() {
           />
         </Reveal>
 
-        <div className="mt-9 grid gap-x-8 gap-y-10 md:grid-cols-3">
+        <div className="mt-9 grid grid-cols-1 gap-x-8 gap-y-10 md:grid-cols-3">
           {secondary.map((story, index) => (
             <Reveal key={story.slug} delay={index * 70} as="article" className="h-full">
               <article className="group relative flex h-full flex-col">
@@ -287,6 +301,18 @@ export default async function HomePage() {
       </section>
 
       {/* ---------------------------------------------------------------- */}
+      {/* Discovery centre                                                  */}
+      {/* ---------------------------------------------------------------- */}
+      <DiscoverySpotlight
+        stories={discovery.stories}
+        editorialPicks={discovery.editorialPicks}
+        assets={discovery.assets}
+        tokens={discovery.tokens}
+        availability={discovery.availability}
+        notices={discovery.notices}
+      />
+
+      {/* ---------------------------------------------------------------- */}
       {/* Market intelligence                                               */}
       {/* ---------------------------------------------------------------- */}
       <MarketIntelligence
@@ -296,6 +322,8 @@ export default async function HomePage() {
         sentiment={sentiment}
         updatedAt={updatedAt}
         notice={notice}
+        intelligence={intelligence}
+        recap={recap}
       />
 
       {/* ---------------------------------------------------------------- */}
@@ -323,28 +351,26 @@ export default async function HomePage() {
           />
         </Reveal>
 
-        <div className="mt-9 grid gap-px bg-line md:grid-cols-2">
-          {events.slice(0, 4).map((event, index) => (
+        <div className="mt-9 grid grid-cols-1 gap-px bg-line md:grid-cols-2">
+          {developingEvents.slice(0, 4).map((event, index) => (
             <Reveal key={event.slug} as="article" className="bg-ink">
               <Link
-                href={`/events#${event.slug}`}
+                href={`/events/${event.slug}`}
                 className="group flex h-full flex-col p-5 transition-colors hover:bg-panel/50 sm:p-6"
               >
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="flex items-center gap-2.5">
                     <span className="font-mono text-[9px] tracking-[0.16em] text-signal">
                       {String(index + 1).padStart(2, '0')}
                     </span>
-                    <span
-                      className={`rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] ${
-                        eventStatusTone[event.status]
-                      }`}
-                    >
-                      {event.status}
-                    </span>
+                    <EventStateBadge state={event.state} />
+                    <EventVerificationBadge
+                      status={event.verification}
+                      withTooltip={false}
+                    />
                   </span>
                   <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                    Updated {formatDate(event.timeline[0].date)}
+                    Updated {formatDate(event.updatedAt)}
                   </span>
                 </div>
 
@@ -352,13 +378,13 @@ export default async function HomePage() {
                   {event.title}
                 </h3>
                 <p className="mt-2.5 line-clamp-2 max-w-[52ch] text-[13px] leading-relaxed text-muted">
-                  {event.summary}
+                  {event.description}
                 </p>
 
                 <div className="mt-auto pt-5">
                   <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
                     <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-                      {event.timeline.length} entries · {event.sourceCount} sources ·{' '}
+                      {event.timelineCount} entries · {event.sourceCount} sources ·{' '}
                       {event.assets.join(' · ')}
                     </span>
                     <ArrowUpRight
@@ -398,7 +424,7 @@ export default async function HomePage() {
           </Reveal>
 
           <Reveal delay={90} className="mt-9">
-            <TokenBoard snapshot={tokens} />
+            <TokenBoard snapshot={rankedTokens} />
           </Reveal>
         </div>
       </section>
@@ -427,7 +453,7 @@ export default async function HomePage() {
         </Reveal>
 
         <Reveal delay={90} className="mt-9">
-          <CreatorSpotlight creators={creators.slice(0, 3)} />
+          <FeaturedCreators creators={discovery.featuredCreators.slice(0, 3)} />
         </Reveal>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
@@ -478,7 +504,7 @@ export default async function HomePage() {
       {/* ---------------------------------------------------------------- */}
       <section className="shell py-14 lg:py-20">
         <Reveal>
-          <div className="grid gap-8 border border-line bg-panel/40 p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
+          <div className="grid grid-cols-1 gap-8 border border-line bg-panel/40 p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
             <div>
               <span className="eyebrow eyebrow-signal">
                 <span className="eyebrow-line" />

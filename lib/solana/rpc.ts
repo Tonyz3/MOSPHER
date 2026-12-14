@@ -99,6 +99,10 @@ export const rpcRequest = async <T>(
   }
 };
 
+/** Used to prove that a custom RPC URL belongs to the configured cluster. */
+export const getGenesisHash = async (): Promise<string> =>
+  rpcRequest<string>('getGenesisHash', []);
+
 export const getAccountInfo = async (
   address: string,
   encoding: 'jsonParsed' | 'base64' = 'jsonParsed',

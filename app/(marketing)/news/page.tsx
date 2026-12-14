@@ -4,8 +4,9 @@ import { NewsExplorer } from '@/components/news/news-explorer';
 import { NewsletterForm } from '@/components/site/newsletter-form';
 import { PageHeader } from '@/components/site/page-header';
 import { Button } from '@/components/ui/button';
-import { events } from '@/lib/content/events';
+import { getEventSummaries } from '@/lib/events/public';
 import { getPublishedStories } from '@/lib/publishing/public';
+import { sponsoredFirst } from '@/lib/monetisation/public';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata = buildMetadata({
@@ -18,8 +19,12 @@ export const metadata = buildMetadata({
 export const dynamic = 'force-dynamic';
 
 export default async function NewsPage() {
-  const stories = await getPublishedStories();
+  const [stories, eventSummaries] = await Promise.all([
+    getPublishedStories(),
+    getEventSummaries(),
+  ]);
   const totalSources = stories.reduce((sum, story) => sum + story.sources.length, 0);
+  const orderedStories = sponsoredFirst(stories, 'newsroom_featured');
 
   return (
     <>
@@ -38,7 +43,7 @@ export default async function NewsPage() {
           <dl className="grid grid-cols-3 gap-6 border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0">
             {[
               { term: 'Stories', value: stories.length },
-              { term: 'Events', value: events.length },
+              { term: 'Events', value: eventSummaries.length },
               { term: 'Sources', value: totalSources },
             ].map((stat) => (
               <div key={stat.term}>
@@ -52,8 +57,8 @@ export default async function NewsPage() {
         }
       />
 
-      <div className="shell grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-12 lg:py-14">
-        <NewsExplorer stories={stories} />
+      <div className="shell grid grid-cols-1 gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_290px] lg:gap-12 lg:py-14">
+        <NewsExplorer stories={orderedStories} />
 
         <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
           <div className="border border-line bg-panel/30 p-4">
@@ -64,14 +69,14 @@ export default async function NewsPage() {
               </Link>
             </div>
             <ul className="mt-3 divide-y divide-line">
-              {events.slice(0, 3).map((event) => (
+              {eventSummaries.slice(0, 3).map((event) => (
                 <li key={event.slug}>
-                  <Link href={`/events#${event.slug}`} className="group block py-3">
+                  <Link href={`/events/${event.slug}`} className="group block py-3">
                     <p className="text-[12px] leading-snug text-paper-dim group-hover:text-signal">
                       {event.title}
                     </p>
                     <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
-                      {event.status} · {event.timeline.length} entries
+                      {event.state} · {event.timelineCount} entries
                     </p>
                   </Link>
                 </li>

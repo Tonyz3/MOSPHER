@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeLocalJson } from '@/lib/local-store-write';
 import { createClient } from '@supabase/supabase-js';
 import { PublishingError } from '@/lib/publishing/errors';
 import { isSupabaseConfigured } from '@/lib/publishing/config';
+import { supabaseServiceKey, supabaseUrl } from '@/lib/supabase/env';
 import type { PaymentIntent, PaymentIntentStatus, VerifiedPayment } from '@/lib/solana/types';
 
 /**
@@ -37,8 +39,20 @@ const normalise = (value: unknown): LocalDatabase => {
   const candidate = value as Partial<LocalDatabase>;
   return {
     version: 1,
-    intents: Array.isArray(candidate.intents) ? candidate.intents : [],
-    payments: Array.isArray(candidate.payments) ? candidate.payments : [],
+    intents: Array.isArray(candidate.intents)
+      ? candidate.intents.map((intent) => ({
+          ...intent,
+          purpose: intent.purpose ?? 'publication_fee',
+          serviceKey: intent.serviceKey ?? 'publication_fee',
+        }))
+      : [],
+    payments: Array.isArray(candidate.payments)
+      ? candidate.payments.map((payment) => ({
+          ...payment,
+          purpose: payment.purpose ?? 'publication_fee',
+          serviceKey: payment.serviceKey ?? 'publication_fee',
+        }))
+      : [],
   };
 };
 
@@ -50,7 +64,7 @@ const readDatabase = async (): Promise<LocalDatabase> => {
     if (error instanceof SyntaxError) {
       throw new PublishingError(
         'UPSTREAM',
-        'The local Solana payment store is corrupt. Remove .data/solana-payments.json before continuing.',
+        'The preview payment data could not be read. Reset the preview data or contact support.',
       );
     }
     throw error;
@@ -58,10 +72,7 @@ const readDatabase = async (): Promise<LocalDatabase> => {
 };
 
 const writeDatabase = async (database: LocalDatabase) => {
-  await mkdir(dataDirectory(), { recursive: true });
-  const temporary = `${dataFile()}.${process.pid}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(database, null, 2)}\n`, 'utf8');
-  await rename(temporary, dataFile());
+  await writeLocalJson(dataDirectory(), dataFile(), database);
 };
 
 const transact = <T>(
@@ -81,15 +92,15 @@ const transact = <T>(
   return next;
 };
 
-const serviceKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+const serviceKey = () => supabaseServiceKey();
 
 const serviceClient = () => {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+  const url = supabaseUrl();
   const key = serviceKey();
   if (!url || !key) {
     throw new PublishingError(
       'CONFIGURATION',
-      'Payment verification with Supabase requires the server-only SUPABASE_SERVICE_ROLE_KEY. Set it in the server environment; never expose it to the browser.',
+      'Payments are verified on the server, but verification is not available right now. Please try again later.',
     );
   }
   return createClient(url, key, {
@@ -101,6 +112,9 @@ type IntentRow = {
   id: string;
   publication_id: string;
   creator_id: string;
+  purpose: PaymentIntent['purpose'];
+  campaign_id: string | null;
+  service_key: string;
   asset: PaymentIntent['asset'];
   amount: string | number;
   amount_base_units: string | number;
@@ -124,6 +138,9 @@ type PaymentRow = {
   intent_id: string;
   publication_id: string;
   creator_id: string;
+  purpose: VerifiedPayment['purpose'];
+  campaign_id: string | null;
+  service_key: string;
   asset: PaymentIntent['asset'];
   amount: string | number;
   amount_base_units: string | number;
@@ -137,6 +154,9 @@ const intentFromRow = (row: IntentRow): PaymentIntent => ({
   id: row.id,
   articleId: row.publication_id,
   creatorId: row.creator_id,
+  purpose: row.purpose ?? 'publication_fee',
+  ...(row.campaign_id ? { campaignId: row.campaign_id } : {}),
+  serviceKey: row.service_key ?? 'publication_fee',
   asset: row.asset,
   amount: String(row.amount),
   amountBaseUnits: String(row.amount_base_units),
@@ -160,6 +180,9 @@ const paymentFromRow = (row: PaymentRow): VerifiedPayment => ({
   intentId: row.intent_id,
   articleId: row.publication_id,
   creatorId: row.creator_id,
+  purpose: row.purpose ?? 'publication_fee',
+  ...(row.campaign_id ? { campaignId: row.campaign_id } : {}),
+  serviceKey: row.service_key ?? 'publication_fee',
   asset: row.asset,
   amount: String(row.amount),
   amountBaseUnits: String(row.amount_base_units),
@@ -184,6 +207,9 @@ export const savePaymentIntent = async (intent: PaymentIntent): Promise<PaymentI
       id: intent.id,
       publication_id: intent.articleId,
       creator_id: intent.creatorId,
+      purpose: intent.purpose,
+      campaign_id: intent.campaignId ?? null,
+      service_key: intent.serviceKey,
       asset: intent.asset,
       amount: intent.amount,
       amount_base_units: intent.amountBaseUnits,
@@ -235,13 +261,17 @@ export const getPaymentIntent = async (
 export const getVerifiedPayment = async (
   articleId: string,
   creatorId: string,
+  purpose: VerifiedPayment['purpose'] = 'publication_fee',
 ): Promise<VerifiedPayment | null> => {
   if (!isSupabaseConfigured()) {
     return transact(async (database) => ({
       result:
         [...database.payments]
           .filter(
-            (payment) => payment.articleId === articleId && payment.creatorId === creatorId,
+            (payment) =>
+              payment.articleId === articleId &&
+              payment.creatorId === creatorId &&
+              (payment.purpose ?? 'publication_fee') === purpose,
           )
           .sort(
             (left, right) =>
@@ -255,6 +285,7 @@ export const getVerifiedPayment = async (
     .select('*')
     .eq('publication_id', articleId)
     .eq('creator_id', creatorId)
+    .eq('purpose', purpose)
     .order('verified_at', { ascending: false })
     .limit(1)
     .maybeSingle<PaymentRow>();
@@ -263,6 +294,140 @@ export const getVerifiedPayment = async (
     throw new PublishingError('UPSTREAM', 'Could not read the verified payment record.');
   }
   return data ? paymentFromRow(data) : null;
+};
+
+export const getVerifiedPaymentForCampaign = async (
+  campaignId: string,
+): Promise<VerifiedPayment | null> => {
+  if (!isSupabaseConfigured()) {
+    return transact(async (database) => ({
+      result:
+        [...database.payments]
+          .filter((payment) => payment.campaignId === campaignId)
+          .sort(
+            (left, right) =>
+              new Date(right.verifiedAt).getTime() - new Date(left.verifiedAt).getTime(),
+          )[0] ?? null,
+    }));
+  }
+  const client = serviceClient();
+  const { data, error } = await client
+    .from('publication_payments')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .order('verified_at', { ascending: false })
+    .limit(1)
+    .maybeSingle<PaymentRow>();
+  if (error) {
+    throw new PublishingError('UPSTREAM', 'Could not read the campaign payment record.');
+  }
+  return data ? paymentFromRow(data) : null;
+};
+
+export const getPaymentIntentById = async (intentId: string): Promise<PaymentIntent | null> => {
+  if (!isSupabaseConfigured()) {
+    return transact(async (database) => ({
+      result: database.intents.find((intent) => intent.id === intentId) ?? null,
+    }));
+  }
+  const client = serviceClient();
+  const { data, error } = await client
+    .from('publication_payment_intents')
+    .select('*')
+    .eq('id', intentId)
+    .maybeSingle<IntentRow>();
+  if (error) throw new PublishingError('UPSTREAM', 'Could not read the payment intent.');
+  return data ? intentFromRow(data) : null;
+};
+
+export const listPaymentIntentsByCreator = async (
+  creatorId: string,
+): Promise<PaymentIntent[]> => {
+  if (!isSupabaseConfigured()) {
+    return transact(async (database) => ({
+      result: [...database.intents]
+        .filter((intent) => intent.creatorId === creatorId)
+        .sort(
+          (left, right) =>
+            new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
+        ),
+    }));
+  }
+  const client = serviceClient();
+  const { data, error } = await client
+    .from('publication_payment_intents')
+    .select('*')
+    .eq('creator_id', creatorId)
+    .order('created_at', { ascending: false });
+  if (error) throw new PublishingError('UPSTREAM', 'Could not read your payment records.');
+  return (data ?? []).map((row) => intentFromRow(row as IntentRow));
+};
+
+export const listAllPaymentIntents = async (): Promise<PaymentIntent[]> => {
+  if (!isSupabaseConfigured()) {
+    return transact(async (database) => ({
+      result: [...database.intents].sort(
+        (left, right) =>
+          new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
+      ),
+    }));
+  }
+  const client = serviceClient();
+  const { data, error } = await client
+    .from('publication_payment_intents')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw new PublishingError('UPSTREAM', 'Could not read payment records.');
+  return (data ?? []).map((row) => intentFromRow(row as IntentRow));
+};
+
+export const getVerifiedPaymentByIntent = async (
+  intentId: string,
+): Promise<VerifiedPayment | null> => {
+  if (!isSupabaseConfigured()) {
+    return transact(async (database) => ({
+      result: database.payments.find((payment) => payment.intentId === intentId) ?? null,
+    }));
+  }
+  const client = serviceClient();
+  const { data, error } = await client
+    .from('publication_payments')
+    .select('*')
+    .eq('intent_id', intentId)
+    .maybeSingle<PaymentRow>();
+  if (error) throw new PublishingError('UPSTREAM', 'Could not read the payment receipt.');
+  return data ? paymentFromRow(data) : null;
+};
+
+export const markIntentStatus = async (
+  intentId: string,
+  status: PaymentIntentStatus,
+  input: { signature?: string; failureReason?: string } = {},
+): Promise<PaymentIntent> => {
+  if (!isSupabaseConfigured()) {
+    return transact(async (database) => {
+      const intent = database.intents.find((entry) => entry.id === intentId);
+      if (!intent) throw new PublishingError('NOT_FOUND', 'That payment intent no longer exists.');
+      intent.status = status;
+      if (input.signature) intent.signature = input.signature;
+      if (input.failureReason) intent.failureReason = input.failureReason;
+      return { result: intent, commit: true };
+    });
+  }
+  const client = serviceClient();
+  const row: Record<string, unknown> = { status };
+  if (input.signature) row.signature = input.signature;
+  if (input.failureReason) row.failure_reason = input.failureReason;
+  const { data, error } = await client
+    .from('publication_payment_intents')
+    .update(row)
+    .eq('id', intentId)
+    .select('*')
+    .single<IntentRow>();
+  if (error || !data) {
+    throw new PublishingError('UPSTREAM', 'Could not update the payment intent status.');
+  }
+  return intentFromRow(data);
 };
 
 export const isSignatureUsed = async (signature: string): Promise<boolean> => {
@@ -315,7 +480,14 @@ export const markIntentVerified = async (input: {
           'That transaction signature has already been used for another payment.',
         );
       }
-      if (intent.status !== 'pending') {
+      if (intent.status === 'verified') {
+        if (intent.signature !== input.signature) {
+          throw new PublishingError(
+            'CONFLICT',
+            'This intent was already settled by a different transaction.',
+          );
+        }
+      } else if (!['pending', 'submitted', 'confirming'].includes(intent.status)) {
         throw new PublishingError('CONFLICT', 'This payment intent is no longer pending.');
       }
 
@@ -329,6 +501,9 @@ export const markIntentVerified = async (input: {
         intentId: intent.id,
         articleId: intent.articleId,
         creatorId: intent.creatorId,
+        purpose: intent.purpose,
+        ...(intent.campaignId ? { campaignId: intent.campaignId } : {}),
+        serviceKey: intent.serviceKey,
         asset: intent.asset,
         amount: intent.amount,
         amountBaseUnits: intent.amountBaseUnits,
@@ -369,7 +544,59 @@ export const markIntentVerified = async (input: {
     }
     return { intent: intentFromRow(intentRow), payment: paymentFromRow(existingRow) };
   }
-  if (intentRow.status !== 'pending') {
+  const storeReceipt = async (intent: IntentRow, verifiedAt: string): Promise<PaymentRow> => {
+    const { data, error } = await client
+      .from('publication_payments')
+      .insert({
+        intent_id: input.intentId,
+        publication_id: intent.publication_id,
+        creator_id: input.creatorId,
+        purpose: intent.purpose,
+        campaign_id: intent.campaign_id,
+        service_key: intent.service_key,
+        asset: intent.asset,
+        amount: intent.amount,
+        amount_base_units: intent.amount_base_units,
+        cluster: intent.cluster,
+        signature: input.signature,
+        payer_address: input.payerAddress,
+        verified_at: verifiedAt,
+      })
+      .select('*')
+      .single<PaymentRow>();
+    if (!error && data) return data;
+
+    if (error?.code === '23505') {
+      const { data: raced } = await client
+        .from('publication_payments')
+        .select('*')
+        .eq('intent_id', input.intentId)
+        .maybeSingle<PaymentRow>();
+      if (raced && raced.signature === input.signature) return raced;
+    }
+
+    console.error('Supabase verified payment insert failed', error?.message);
+    throw new PublishingError(
+      error?.code === '23505' ? 'CONFLICT' : 'UPSTREAM',
+      'The intent was marked paid but the receipt could not be stored. Do not send another payment; contact the desk.',
+    );
+  };
+
+  if (intentRow.status === 'verified') {
+    if (intentRow.signature !== input.signature) {
+      throw new PublishingError(
+        'CONFLICT',
+        'This intent was already settled by a different transaction.',
+      );
+    }
+    // Recover a receipt when the intent was marked paid but the insert failed.
+    const payment = await storeReceipt(
+      intentRow,
+      intentRow.verified_at ?? new Date().toISOString(),
+    );
+    return { intent: intentFromRow(intentRow), payment: paymentFromRow(payment) };
+  }
+  if (intentRow.status !== 'pending' && !['submitted', 'confirming'].includes(intentRow.status)) {
     throw new PublishingError('CONFLICT', 'This payment intent is no longer pending.');
   }
   if (await isSignatureUsed(input.signature)) {
@@ -390,7 +617,7 @@ export const markIntentVerified = async (input: {
     })
     .eq('id', input.intentId)
     .eq('creator_id', input.creatorId)
-    .eq('status', 'pending')
+    .in('status', ['pending', 'submitted', 'confirming'])
     .select('*')
     .single<IntentRow>();
   if (updateError || !updated) {
@@ -398,31 +625,6 @@ export const markIntentVerified = async (input: {
     throw new PublishingError('CONFLICT', 'Could not settle the payment intent.');
   }
 
-  const { data: paymentRow, error: paymentError } = await client
-    .from('publication_payments')
-    .insert({
-      intent_id: input.intentId,
-      publication_id: updated.publication_id,
-      creator_id: input.creatorId,
-      asset: updated.asset,
-      amount: updated.amount,
-      amount_base_units: updated.amount_base_units,
-      cluster: updated.cluster,
-      signature: input.signature,
-      payer_address: input.payerAddress,
-      verified_at: verifiedAt,
-    })
-    .select('*')
-    .single<PaymentRow>();
-  if (paymentError || !paymentRow) {
-    console.error('Supabase verified payment insert failed', paymentError?.message);
-    throw new PublishingError(
-      paymentError?.code === '23505'
-        ? 'CONFLICT'
-        : 'UPSTREAM',
-      'The intent was marked paid but the receipt could not be stored. Do not send another payment; contact the desk.',
-    );
-  }
-
+  const paymentRow = await storeReceipt(updated, verifiedAt);
   return { intent: intentFromRow(updated), payment: paymentFromRow(paymentRow) };
 };

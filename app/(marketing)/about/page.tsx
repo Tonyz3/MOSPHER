@@ -25,7 +25,7 @@ const roadmap = [
     status: 'In progress',
     tone: 'text-signal border-signal/40',
     title: 'Live accounts & publishing',
-    body: 'Supabase authentication, publication CRUD, verification workflow and the editor review queue.',
+    body: 'Email and password authentication, publication CRUD, verification workflow and the editor review queue.',
   },
   {
     status: 'In build',
@@ -72,7 +72,7 @@ export default function AboutPage() {
         }
       />
 
-      <section className="shell grid gap-10 py-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20 lg:py-20">
+      <section className="shell grid grid-cols-1 gap-10 py-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20 lg:py-20">
         <div>
           <span className="eyebrow eyebrow-signal">
             <span className="eyebrow-line" />
@@ -109,7 +109,7 @@ export default function AboutPage() {
             <span className="eyebrow-line" />
             Principles
           </span>
-          <div className="mt-8 grid gap-0 border-t border-line md:grid-cols-3">
+          <div className="mt-8 grid grid-cols-1 gap-0 border-t border-line md:grid-cols-3">
             {[
               {
                 title: 'Independence is structural',
@@ -138,7 +138,7 @@ export default function AboutPage() {
       </section>
 
       <section className="shell py-14 lg:py-20">
-        <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <div>
             <span className="eyebrow eyebrow-signal">
               <span className="eyebrow-line" />
@@ -193,7 +193,7 @@ export default function AboutPage() {
             </p>
           </div>
 
-          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {roadmap.map((item) => (
               <article key={item.title} className="border border-line bg-panel/20 p-4">
                 <span className={`inline-flex rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] ${item.tone}`}>

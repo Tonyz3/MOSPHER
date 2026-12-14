@@ -4,6 +4,7 @@ import {
   SESSION_DAYS,
   isSupabaseConfigured,
 } from '@/lib/publishing/config';
+import { clearedSessionCookieOptions, sessionCookieOptions } from '@/lib/publishing/cookies';
 import { PublishingError } from '@/lib/publishing/errors';
 import {
   localProfileByToken,
@@ -28,25 +29,14 @@ import type { AuthResult, PublishingProfile } from '@/lib/publishing/types';
 const setLocalSessionCookie = async (token: string) => {
   const store = await cookies();
   store.set(LOCAL_SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    // The local store is a development fallback served over plain HTTP.
-    // Supabase sessions are managed by Supabase Auth in production.
-    secure: false,
-    path: '/',
+    ...sessionCookieOptions(),
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });
 };
 
 const clearLocalSessionCookie = async () => {
   const store = await cookies();
-  store.set(LOCAL_SESSION_COOKIE, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: false,
-    path: '/',
-    maxAge: 0,
-  });
+  store.set(LOCAL_SESSION_COOKIE, '', clearedSessionCookieOptions());
 };
 
 const assertEmail = (email: string) => {
@@ -131,9 +121,65 @@ export const requireProfile = async (): Promise<PublishingProfile> => {
   return profile;
 };
 
+export const requireEditor = async (): Promise<PublishingProfile> => {
+  const profile = await requireProfile();
+  if (profile.role !== 'editor') {
+    throw new PublishingError(
+      'FORBIDDEN',
+      'Only an editor can access the review queue or make editorial decisions.',
+    );
+  }
+  return profile;
+};
+
+/**
+ * Monetisation administration is a narrower privilege than editorial review.
+ * When MOSPHER_ADMIN_EMAILS is set, only those editor accounts may configure
+ * prices or decide campaign approvals. With it unset, editors administer the
+ * catalogue (the local development default).
+ */
+export const requireAdministrator = async (
+  purpose = 'monetisation',
+): Promise<PublishingProfile> => {
+  const profile = await requireEditor();
+  const allowlist = (process.env.MOSPHER_ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  if (allowlist.length === 0) return profile;
+  if (!profile.email || !allowlist.includes(profile.email.toLowerCase())) {
+    throw new PublishingError(
+      'FORBIDDEN',
+      `This account is not an authorised ${purpose} administrator.`,
+    );
+  }
+  return profile;
+};
+
+export const canAdministerMonetisation = (profile: PublishingProfile) => {
+  if (profile.role !== 'editor') return false;
+  const allowlist = (process.env.MOSPHER_ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  if (allowlist.length === 0) return true;
+  return Boolean(profile.email && allowlist.includes(profile.email.toLowerCase()));
+};
+
 export const updateProfile = async (
   userId: string,
-  input: { displayName: string; username: string; bio: string },
+  input: {
+    displayName: string;
+    username: string;
+    bio: string;
+    expertise?: string;
+    location?: string;
+    websiteUrl?: string;
+    twitterUrl?: string;
+    telegramUrl?: string;
+    otherUrl?: string;
+    avatarUrl?: string;
+  },
 ) => {
   if (isSupabaseConfigured()) return supabaseUpdateProfile(userId, input);
   return localUpdateProfile(userId, input);

@@ -28,7 +28,7 @@ export function NewsExplorer({ stories }: { stories: Story[] }) {
   return (
     <div>
       <div className="flex flex-col gap-4 border-y border-line py-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Filter by category">
+        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 scroll-fade-r" role="group" aria-label="Filter by category">
           {storyCategories.map((item) => (
             <button
               key={item}

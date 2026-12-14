@@ -1,5 +1,5 @@
+import { PublishingError } from '@/lib/publishing/errors';
 import { isPublicKeyString } from '@/lib/solana/base58';
-import { getPumpFunStatus } from '@/lib/solana/pumpfun';
 import type {
   FeeSchedule,
   PaymentAsset,
@@ -22,13 +22,21 @@ const DEFAULT_RPC: Record<SolanaCluster, string> = {
 
 /**
  * USDC mints. The devnet mint is Circle's widely used test mint; the mainnet
- * mint is the canonical Circle USDC mint. Both are overridable so a private
- * staging mint can be tested without pretending it is USDC.
+ * mint is the canonical Circle USDC mint. There is no default USDC mint on
+ * Solana testnet, so it must be set explicitly rather than silently reusing a
+ * devnet address. All values are overridable for a known staging mint.
  */
-const USDC_MINT: Record<SolanaCluster, string> = {
+const USDC_MINT: Record<SolanaCluster, string | null> = {
   devnet: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
-  testnet: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+  testnet: null,
   'mainnet-beta': 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+};
+
+/** Genesis hashes identify a cluster independently of its RPC hostname. */
+const GENESIS_HASH: Record<SolanaCluster, string> = {
+  devnet: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG',
+  testnet: '4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY',
+  'mainnet-beta': '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
 };
 
 const DEFAULT_FEES: Record<PaymentAsset, string> = {
@@ -55,7 +63,19 @@ export const solanaRpcUrl = (): string =>
   process.env.SOLANA_RPC_URL?.trim() || DEFAULT_RPC[solanaCluster()];
 
 export const solanaUsdcMint = (): string =>
-  process.env.SOLANA_USDC_MINT?.trim() || USDC_MINT[solanaCluster()];
+  process.env.SOLANA_USDC_MINT?.trim() || USDC_MINT[solanaCluster()] || '';
+
+export const expectedGenesisHash = (cluster = solanaCluster()): string =>
+  GENESIS_HASH[cluster];
+
+export const assertGenesisHash = (genesisHash: string, cluster = solanaCluster()) => {
+  if (genesisHash !== GENESIS_HASH[cluster]) {
+    throw new PublishingError(
+      'CONFIGURATION',
+      `The configured Solana RPC is not on ${cluster}. Refusing to build or verify a payment until SOLANA_RPC_URL and SOLANA_CLUSTER agree.`,
+    );
+  }
+};
 
 export const solanaTreasuryAddress = (): string | null => {
   const value = process.env.SOLANA_TREASURY_ADDRESS?.trim();
@@ -65,13 +85,25 @@ export const solanaTreasuryAddress = (): string | null => {
 export const solanaFeeRequired = (): boolean =>
   process.env.SOLANA_PUBLICATION_FEE_REQUIRED === 'true';
 
+const DECIMAL_AMOUNT = /^\d+(\.\d+)?$/;
+
 const amountFor = (asset: PaymentAsset): string => {
   const raw =
     asset === 'SOL' ? process.env.SOLANA_FEE_SOL : process.env.SOLANA_FEE_USDC;
   const value = raw?.trim() || DEFAULT_FEES[asset];
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric) || numeric <= 0) return DEFAULT_FEES[asset];
-  return value;
+  const fraction = value.split('.')[1] ?? '';
+  const valid =
+    DECIMAL_AMOUNT.test(value) &&
+    fraction.length <= DECIMALS[asset] &&
+    Number(value) > 0;
+  if (valid) return value;
+
+  if (raw?.trim()) {
+    console.warn(
+      `Ignoring invalid ${asset === 'SOL' ? 'SOLANA_FEE_SOL' : 'SOLANA_FEE_USDC'}; using the default ${DEFAULT_FEES[asset]} ${asset}.`,
+    );
+  }
+  return DEFAULT_FEES[asset];
 };
 
 export const feeSchedule = (): FeeSchedule[] =>
@@ -109,7 +141,9 @@ export const publicSolanaConfig = (): PublicSolanaConfig => {
   const treasury = solanaTreasuryAddress();
   const usdc = solanaUsdcMint();
   const usdcConfigured = isPublicKeyString(usdc);
-  const paymentsAvailable = Boolean(treasury && usdcConfigured);
+  // SOL fees need only a treasury. USDC is disabled per-asset when its mint is
+  // missing, so a testnet deployment can still accept SOL.
+  const paymentsAvailable = Boolean(treasury);
   const cluster = solanaCluster();
 
   return {
@@ -127,11 +161,9 @@ export const publicSolanaConfig = (): PublicSolanaConfig => {
     ...(paymentsAvailable
       ? {}
       : {
-          unavailableReason: !treasury
-            ? 'SOLANA_TREASURY_ADDRESS is not set to a valid Solana address. Payments are disabled until it is.'
-            : 'SOLANA_USDC_MINT is not a valid mint address.',
+          unavailableReason:
+            'SOLANA_TREASURY_ADDRESS is not set to a valid Solana address. Payments are disabled until it is.',
         }),
-    pumpfun: getPumpFunStatus(),
   };
 };
 

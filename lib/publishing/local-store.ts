@@ -1,15 +1,19 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { writeLocalJson } from '@/lib/local-store-write';
 import { PublishingError } from '@/lib/publishing/errors';
 import { readMinutes, slugify } from '@/lib/publishing/validation';
 import type {
   Article,
   ArticleInput,
+  ArticleRevision,
   ArticleSource,
   ArticleToken,
+  PublicationReview,
   PublishingProfile,
+  ReviewDecision,
 } from '@/lib/publishing/types';
 
 /**
@@ -64,9 +68,27 @@ const normalise = (value: unknown): LocalDatabase => {
   const candidate = value as Partial<LocalDatabase>;
   return {
     version: 1,
-    users: Array.isArray(candidate.users) ? candidate.users : [],
+    users: Array.isArray(candidate.users)
+      ? candidate.users.map((user) => ({
+          ...user,
+          verification: user.verification === 'verified' ? 'verified' : 'unverified',
+          featured: Boolean(user.featured),
+        }))
+      : [],
     sessions: Array.isArray(candidate.sessions) ? candidate.sessions : [],
-    articles: Array.isArray(candidate.articles) ? candidate.articles : [],
+    articles: Array.isArray(candidate.articles)
+      ? candidate.articles.map((article) => ({
+          ...article,
+          publicationType: article.publicationType ?? 'news_report',
+          tags: article.tags ?? [],
+          revisions: article.revisions ?? [],
+          reviews: article.reviews ?? [],
+          tokens: article.tokens ?? [],
+          corrections: article.corrections ?? [],
+          sources: article.sources ?? [],
+          assets: article.assets ?? [],
+        }))
+      : [],
   };
 };
 
@@ -79,7 +101,7 @@ const readDatabase = async (): Promise<LocalDatabase> => {
     if (error instanceof SyntaxError) {
       throw new PublishingError(
         'UPSTREAM',
-        'The local publishing store is corrupt. Remove .data/publishing.json or repair it before continuing.',
+        'The preview publishing data could not be read. Reset the preview data or contact support.',
       );
     }
     throw error;
@@ -87,10 +109,7 @@ const readDatabase = async (): Promise<LocalDatabase> => {
 };
 
 const writeDatabase = async (database: LocalDatabase) => {
-  await mkdir(dataDirectory(), { recursive: true });
-  const temporary = `${dataFile()}.${process.pid}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(database, null, 2)}\n`, 'utf8');
-  await rename(temporary, dataFile());
+  await writeLocalJson(dataDirectory(), dataFile(), database);
 };
 
 const transact = <T>(
@@ -116,18 +135,41 @@ const transact = <T>(
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-const publicProfile = (user: LocalUser): PublishingProfile => ({
+const selfProfile = (user: LocalUser): PublishingProfile => ({
   id: user.id,
   email: user.email,
   username: user.username,
   displayName: user.displayName,
   bio: user.bio,
   ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+  ...(user.expertise ? { expertise: user.expertise } : {}),
+  ...(user.location ? { location: user.location } : {}),
+  ...(user.websiteUrl ? { websiteUrl: user.websiteUrl } : {}),
+  ...(user.twitterUrl ? { twitterUrl: user.twitterUrl } : {}),
+  ...(user.telegramUrl ? { telegramUrl: user.telegramUrl } : {}),
+  ...(user.otherUrl ? { otherUrl: user.otherUrl } : {}),
   ...(user.walletAddress ? { walletAddress: user.walletAddress } : {}),
   ...(user.walletVerifiedAt ? { walletVerifiedAt: user.walletVerifiedAt } : {}),
   role: user.role,
+  verification: user.verification,
+  ...(user.verifiedAt ? { verifiedAt: user.verifiedAt } : {}),
+  featured: user.featured,
   createdAt: user.createdAt,
+  ...(user.updatedAt ? { updatedAt: user.updatedAt } : {}),
 });
+
+/**
+ * Public directory and byline shape. The caller's own email and linked wallet
+ * are account data, not public profile data, so they are never included here.
+ * Authenticated self-reads use `selfProfile`.
+ */
+const publicProfile = (user: LocalUser): PublishingProfile => {
+  const profile = selfProfile(user);
+  delete profile.email;
+  delete profile.walletAddress;
+  delete profile.walletVerifiedAt;
+  return profile;
+};
 
 const authorFor = (database: LocalDatabase, userId: string): PublishingProfile => {
   const user = database.users.find((entry) => entry.id === userId);
@@ -138,6 +180,8 @@ const authorFor = (database: LocalDatabase, userId: string): PublishingProfile =
     displayName: 'Unknown contributor',
     bio: '',
     role: 'creator',
+    verification: 'unverified',
+    featured: false,
     createdAt: new Date(0).toISOString(),
   };
 };
@@ -186,6 +230,83 @@ const verifyPassword = async (password: string, user: LocalUser) => {
 
 const normaliseEmail = (email: string) => email.trim().toLowerCase();
 
+/**
+ * Local development has no admin console. Editor access is opt-in through an
+ * environment list so the review workflow can be exercised without inventing a
+ * role in the browser. Supabase roles are stored in `profiles.role`.
+ */
+const roleForEmail = (email: string): 'creator' | 'editor' => {
+  const editors = (process.env.MOSPHER_EDITOR_EMAILS ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return editors.includes(normaliseEmail(email)) ? 'editor' : 'creator';
+};
+
+const findArticle = (database: LocalDatabase, articleId: string): LocalArticle => {
+  const article = database.articles.find((entry) => entry.id === articleId);
+  if (!article) throw new PublishingError('NOT_FOUND', 'That article no longer exists.');
+  return article;
+};
+
+const requireEditorUser = (database: LocalDatabase, userId: string): LocalUser => {
+  const user = database.users.find((entry) => entry.id === userId);
+  if (!user) throw new PublishingError('UNAUTHENTICATED', 'Sign in to review publications.');
+  if (user.role !== 'editor') {
+    throw new PublishingError(
+      'FORBIDDEN',
+      'Only an editor can approve, reject or request changes to a publication.',
+    );
+  }
+  return user;
+};
+
+const pushRevision = (
+  article: LocalArticle,
+  userId: string,
+  note?: string,
+): ArticleRevision => {
+  const revision: ArticleRevision = {
+    id: randomUUID(),
+    createdAt: new Date().toISOString(),
+    createdBy: userId,
+    ...(note ? { note } : {}),
+    title: article.title,
+    dek: article.dek,
+    body: article.body,
+    status: article.status,
+    verification: article.verification,
+  };
+  article.revisions.push(revision);
+  return revision;
+};
+
+const assertReadyForReview = (article: LocalArticle, stage: 'review' | 'publish' = 'review') => {
+  const action = stage === 'publish' ? 'publishing' : 'submitting for review';
+  if (article.sources.length < 2) {
+    throw new PublishingError(
+      'VALIDATION',
+      `Attach at least two sources before ${action}.`,
+      422,
+      { sources: 'Two sources are required before editorial review.' },
+    );
+  }
+  if (article.assets.length < 1) {
+    throw new PublishingError(
+      'VALIDATION',
+      `Link at least one tracked asset before ${action}.`,
+      422,
+      { assets: 'One linked asset is required before editorial review.' },
+    );
+  }
+  if (article.verification === 'corrected' && article.corrections.length === 0) {
+    throw new PublishingError('VALIDATION', 'A corrected story needs a correction record.');
+  }
+  if (article.verification === 'retracted' && !article.retraction) {
+    throw new PublishingError('VALIDATION', 'A retracted story needs a public reason.');
+  }
+};
+
 const issueSession = (database: LocalDatabase, userId: string) => {
   const token = randomBytes(32).toString('base64url');
   const now = new Date();
@@ -228,14 +349,16 @@ export const localSignUp = async (name: string, email: string, password: string)
       username,
       displayName: name.trim(),
       bio: '',
-      role: 'creator',
+      role: roleForEmail(normalisedEmail),
+      verification: 'unverified',
+      featured: false,
       createdAt: now,
       passwordSalt,
       passwordHash,
     };
     database.users.push(user);
     const token = issueSession(database, user.id);
-    return { result: { profile: publicProfile(user), token }, commit: true };
+    return { result: { profile: selfProfile(user), token }, commit: true };
   });
 };
 
@@ -249,7 +372,7 @@ export const localSignIn = async (email: string, password: string) => {
       throw new PublishingError('UNAUTHENTICATED', 'Email or password is incorrect.');
     }
     const token = issueSession(database, user.id);
-    return { result: { profile: publicProfile(user), token }, commit: true };
+    return { result: { profile: selfProfile(user), token }, commit: true };
   });
   return result;
 };
@@ -270,20 +393,33 @@ export const localProfileByToken = async (token: string) => {
     const session = database.sessions.find((entry) => entry.tokenHash === digest);
     if (!session) return { result: null };
     const user = database.users.find((entry) => entry.id === session.userId);
-    return { result: user ? publicProfile(user) : null };
+    return { result: user ? selfProfile(user) : null };
   });
 };
 
 export const localUpdateProfile = async (
   userId: string,
-  input: { displayName: string; username: string; bio: string },
+  input: {
+    displayName: string;
+    username: string;
+    bio: string;
+    expertise?: string;
+    location?: string;
+    websiteUrl?: string;
+    twitterUrl?: string;
+    telegramUrl?: string;
+    otherUrl?: string;
+    avatarUrl?: string;
+  },
 ) => {
   return transact(async (database) => {
     const user = database.users.find((entry) => entry.id === userId);
     if (!user) throw new PublishingError('NOT_FOUND', 'Profile not found.');
     if (
       database.users.some(
-        (entry) => entry.id !== userId && entry.username.toLowerCase() === input.username,
+        (entry) =>
+          entry.id !== userId &&
+          entry.username.toLowerCase() === input.username.toLowerCase(),
       )
     ) {
       throw new PublishingError('CONFLICT', 'That username is already taken.', 409, {
@@ -293,7 +429,15 @@ export const localUpdateProfile = async (
     user.displayName = input.displayName;
     user.username = input.username;
     user.bio = input.bio;
-    return { result: publicProfile(user), commit: true };
+    user.expertise = input.expertise;
+    user.location = input.location;
+    user.websiteUrl = input.websiteUrl;
+    user.twitterUrl = input.twitterUrl;
+    user.telegramUrl = input.telegramUrl;
+    user.otherUrl = input.otherUrl;
+    user.avatarUrl = input.avatarUrl;
+    user.updatedAt = new Date().toISOString();
+    return { result: selfProfile(user), commit: true };
   });
 };
 
@@ -319,7 +463,7 @@ export const localUpdateWallet = async (
     }
     user.walletAddress = walletAddress;
     user.walletVerifiedAt = verifiedAt;
-    return { result: publicProfile(user), commit: true };
+    return { result: selfProfile(user), commit: true };
   });
 
 export const localUnlinkWallet = async (userId: string) =>
@@ -328,8 +472,36 @@ export const localUnlinkWallet = async (userId: string) =>
     if (!user) throw new PublishingError('NOT_FOUND', 'Profile not found.');
     delete user.walletAddress;
     delete user.walletVerifiedAt;
-    return { result: publicProfile(user), commit: true };
+    return { result: selfProfile(user), commit: true };
   });
+
+export const localListCreators = async () =>
+  transact(async (database) => ({
+    result: database.users
+      .map((user) => publicProfile(user))
+      .sort((left, right) => left.displayName.localeCompare(right.displayName)),
+  }));
+
+export const localGetCreatorByUsername = async (username: string) =>
+  transact(async (database) => {
+    const user = database.users.find(
+      (entry) => entry.username.toLowerCase() === username.toLowerCase(),
+    );
+    if (!user) return { result: null };
+    return { result: publicProfile(user) };
+  });
+
+export const localListPublishedByCreatorId = async (creatorId: string) =>
+  transact(async (database) => ({
+    result: database.articles
+      .filter((article) => article.authorId === creatorId && article.status === 'published')
+      .sort((left, right) => {
+        const leftDate = new Date(left.publishedAt ?? left.createdAt).getTime();
+        const rightDate = new Date(right.publishedAt ?? right.createdAt).getTime();
+        return rightDate - leftDate;
+      })
+      .map((article) => withAuthor(database, article)),
+  }));
 
 export const localListArticles = async (userId: string) =>
   transact(async (database) => {
@@ -356,6 +528,8 @@ export const localCreateArticle = async (userId: string, input: ArticleInput) =>
       dek: input.dek,
       body: input.body,
       category: input.category,
+      publicationType: input.publicationType ?? 'news_report',
+      tags: input.tags ?? [],
       verification: input.verification,
       status: 'draft',
       authorId: userId,
@@ -366,7 +540,13 @@ export const localCreateArticle = async (userId: string, input: ArticleInput) =>
       developing: input.developing,
       featured: input.featured,
       sponsored: input.sponsored,
+      ...(input.featuredImageUrl ? { featuredImageUrl: input.featuredImageUrl } : {}),
+      ...(input.seoTitle ? { seoTitle: input.seoTitle } : {}),
+      ...(input.seoDescription ? { seoDescription: input.seoDescription } : {}),
+      ...(input.authorNotes ? { authorNotes: input.authorNotes } : {}),
       corrections: [],
+      revisions: [],
+      reviews: [],
       readMinutes: readMinutes(input.body),
       createdAt: now,
       updatedAt: now,
@@ -399,17 +579,32 @@ export const localUpdateArticle = async (
       );
     }
 
+    if (article.status !== 'draft') {
+      pushRevision(article, userId, 'Publication updated');
+    }
+
     article.title = input.title;
     article.dek = input.dek;
     article.body = input.body;
     article.category = input.category;
+    article.publicationType = input.publicationType ?? 'news_report';
+    article.tags = input.tags ?? [];
     article.verification = input.verification;
     article.sources = normaliseSources(input.sources);
     article.assets = input.assets;
-    article.eventSlug = input.eventSlug;
+    if (input.eventSlug) article.eventSlug = input.eventSlug;
+    else delete article.eventSlug;
     article.developing = input.developing;
     article.featured = input.featured;
     article.sponsored = input.sponsored;
+    if (input.featuredImageUrl) article.featuredImageUrl = input.featuredImageUrl;
+    else delete article.featuredImageUrl;
+    if (input.seoTitle) article.seoTitle = input.seoTitle;
+    else delete article.seoTitle;
+    if (input.seoDescription) article.seoDescription = input.seoDescription;
+    else delete article.seoDescription;
+    if (input.authorNotes) article.authorNotes = input.authorNotes;
+    else delete article.authorNotes;
     article.readMinutes = readMinutes(input.body);
     article.updatedAt = new Date().toISOString();
     return { result: withAuthor(database, article), commit: true };
@@ -454,30 +649,140 @@ export const localDetachArticleToken = async (
 export const localPublishArticle = async (userId: string, articleId: string) =>
   transact(async (database) => {
     const article = findOwned(database, articleId, userId);
-    if (article.sources.length < 2) {
-      throw new PublishingError(
-        'VALIDATION',
-        'Attach at least two sources before publishing.',
-        422,
-        { sources: 'Two sources are required before publication.' },
-      );
-    }
-    if (article.assets.length < 1) {
-      throw new PublishingError('VALIDATION', 'Link at least one tracked asset before publishing.', 422, {
-        assets: 'One linked asset is required before publication.',
-      });
-    }
-    if (article.verification === 'corrected' && article.corrections.length === 0) {
-      throw new PublishingError('VALIDATION', 'A corrected story needs a correction record.');
-    }
-    if (article.verification === 'retracted' && !article.retraction) {
-      throw new PublishingError('VALIDATION', 'A retracted story needs a public reason.');
-    }
+    assertReadyForReview(article, 'publish');
     const now = new Date().toISOString();
     article.status = 'published';
     article.publishedAt = article.publishedAt ?? now;
     article.updatedAt = now;
+    pushRevision(article, userId, 'Published');
     return { result: withAuthor(database, article), commit: true };
+  });
+
+export const localSubmitArticle = async (userId: string, articleId: string) =>
+  transact(async (database) => {
+    const article = findOwned(database, articleId, userId);
+    if (article.status === 'published') {
+      throw new PublishingError('VALIDATION', 'This publication is already live.');
+    }
+    if (article.status === 'pending_review') {
+      throw new PublishingError('VALIDATION', 'This publication is already in the review queue.');
+    }
+    if (article.status === 'archived') {
+      throw new PublishingError('VALIDATION', 'Restore the publication before submitting it.');
+    }
+    assertReadyForReview(article, 'review');
+    const now = new Date().toISOString();
+    article.status = 'pending_review';
+    article.submittedAt = now;
+    article.updatedAt = now;
+    return { result: withAuthor(database, article), commit: true };
+  });
+
+export const localGetArticleForReview = async (articleId: string) =>
+  transact(async (database) => {
+    const article = findArticle(database, articleId);
+    return { result: withAuthor(database, article) };
+  });
+
+export const localListPendingReview = async (reviewerId: string) =>
+  transact(async (database) => {
+    requireEditorUser(database, reviewerId);
+    const articles = database.articles
+      .filter((article) => article.status === 'pending_review')
+      .sort(
+        (left, right) =>
+          new Date(left.submittedAt ?? left.updatedAt).getTime() -
+          new Date(right.submittedAt ?? right.updatedAt).getTime(),
+      )
+      .map((article) => withAuthor(database, article));
+    return { result: articles };
+  });
+
+export const localReviewArticle = async (
+  reviewerId: string,
+  articleId: string,
+  decision: ReviewDecision,
+  note: string,
+) =>
+  transact(async (database) => {
+    const reviewer = requireEditorUser(database, reviewerId);
+    const article = findArticle(database, articleId);
+    if (article.authorId === reviewerId) {
+      throw new PublishingError(
+        'FORBIDDEN',
+        'Editors cannot review their own publication.',
+      );
+    }
+    if (article.status !== 'pending_review') {
+      throw new PublishingError(
+        'VALIDATION',
+        'Only publications in the review queue can receive a decision.',
+      );
+    }
+
+    const now = new Date().toISOString();
+    const review: PublicationReview = {
+      id: randomUUID(),
+      publicationId: article.id,
+      reviewerId,
+      reviewerName: reviewer.displayName,
+      decision,
+      note,
+      createdAt: now,
+    };
+    article.reviews.push(review);
+    article.reviewNote = note;
+    article.reviewedAt = now;
+    article.reviewedBy = reviewerId;
+
+    if (decision === 'approved') {
+      assertReadyForReview(article, 'publish');
+      article.status = 'published';
+      article.publishedAt = article.publishedAt ?? now;
+      pushRevision(article, reviewerId, 'Approved and published');
+    } else if (decision === 'rejected') {
+      article.status = 'rejected';
+      pushRevision(article, reviewerId, 'Rejected by editorial review');
+    } else {
+      article.status = 'draft';
+      pushRevision(article, reviewerId, 'Changes requested by editorial review');
+    }
+    article.updatedAt = now;
+    return { result: withAuthor(database, article), commit: true };
+  });
+
+export const localArchiveArticle = async (userId: string, articleId: string) =>
+  transact(async (database) => {
+    const article = findArticle(database, articleId);
+    const user = database.users.find((entry) => entry.id === userId);
+    const isEditor = user?.role === 'editor';
+    if (article.authorId !== userId && !isEditor) {
+      throw new PublishingError('FORBIDDEN', 'You can only archive your own publications.');
+    }
+    if (article.status !== 'published' && article.status !== 'pending_review') {
+      throw new PublishingError(
+        'VALIDATION',
+        'Only published or in-review publications can be archived.',
+      );
+    }
+    const now = new Date().toISOString();
+    article.status = 'archived';
+    article.updatedAt = now;
+    pushRevision(article, userId, 'Archived');
+    return { result: withAuthor(database, article), commit: true };
+  });
+
+export const localDeleteArticle = async (userId: string, articleId: string) =>
+  transact(async (database) => {
+    const article = findOwned(database, articleId, userId);
+    if (article.status !== 'draft' && article.status !== 'rejected') {
+      throw new PublishingError(
+        'VALIDATION',
+        'Only drafts and rejected submissions can be deleted. Archive a published record instead.',
+      );
+    }
+    database.articles = database.articles.filter((entry) => entry.id !== articleId);
+    return { result: { id: articleId }, commit: true };
   });
 
 export const localAddCorrection = async (
@@ -500,6 +805,7 @@ export const localAddCorrection = async (
     });
     article.verification = 'corrected';
     article.updatedAt = now;
+    pushRevision(article, userId, 'Correction recorded');
     return { result: withAuthor(database, article), commit: true };
   });
 
@@ -517,6 +823,7 @@ export const localRetractArticle = async (
     article.verification = 'retracted';
     article.retraction = { date: now, reason };
     article.updatedAt = now;
+    pushRevision(article, userId, 'Retracted');
     return { result: withAuthor(database, article), commit: true };
   });
 

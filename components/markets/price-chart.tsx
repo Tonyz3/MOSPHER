@@ -8,6 +8,7 @@ export function PriceChart({ asset }: { asset: MarketAsset }) {
   const padTop = 18;
   const padBottom = 28;
   const data = asset.sparkline;
+  if (data.length < 2) return null;
   const min = Math.min(...data);
   const max = Math.max(...data);
   const span = max - min || 1;

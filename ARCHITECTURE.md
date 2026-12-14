@@ -23,11 +23,11 @@ Request
      └─ studio/layout.tsx           StudioShell (client) + dashboard/editor
 ```
 
-- **Static by default.** All marketing routes are statically generated. `getMarketSnapshot()` always attempts the keyless CoinGecko public API and revalidates every 30 s with an optional key, 60 s without. If the request fails, it returns labelled sample data instead of throwing.
+- **Static by default.** Public marketing routes are statically generated or ISR, except the live/interactive surfaces (`/`, `/news`, `/discover`, `/events`, `/creators`, `/search`) which render on demand so published records and market data stay fresh. `getMarketSnapshot()` always attempts the keyless CoinGecko public API and revalidates every 30 s with an optional key, 60 s without. A paid Analyst/Pro key is selected with `COINGECKO_API_TIER=pro` and uses the `pro-api` host and `x-cg-pro-api-key` header; Demo keys use the free host and `x-cg-demo-api-key`. If the request fails, it returns labelled sample data instead of throwing.
 - **Server Components** render all content, metadata and market tables. Client Components are limited to genuine interaction: header/drawer, search dialog, accordion, sortable table, pricing toggle, forms, editor, reveals.
 - **No hydration of editorial data** beyond what a client component needs (e.g. the search index is a compact static list).
 
-`app/(marketing)/news/[slug]`, `app/(marketing)/markets/[symbol]` and `app/(marketing)/topic/[slug]` use `generateStaticParams` with `dynamicParams = false`, so unknown slugs return 404 without a runtime lookup.
+`app/(marketing)/markets/[symbol]` uses `generateStaticParams` with `dynamicParams = false`, so unknown tickers return 404 without a runtime lookup; uppercase tickers are 308-redirected to their lowercase canonical URL in `middleware.ts`. `app/(marketing)/news/[slug]` and `app/(marketing)/topic/[slug]` render on demand (`dynamicParams = true`) so creator publications and topic feeds appear immediately, while known fixture slugs are still prerendered.
 
 ## Directory map
 
@@ -61,7 +61,7 @@ components/
 lib/
   content/     site, stories, events, assets, plans, topics, creators (typed fixtures)
   markets.ts   Snapshot builder + deterministic sparkline fallback
-  coingecko.ts Server-only CoinGecko fetch (keyless or demo key)
+  coingecko.ts Server-only CoinGecko fetch (keyless, Demo or paid Analyst/Pro)
   sentiment.ts Server-only Alternative.me Fear & Greed fetch
   dexscreener.ts Server-only Solana token snapshot + labelled fixture fallback
   format.ts    Currency / compact / percent / date helpers
@@ -81,7 +81,7 @@ public/fonts/  Newsreader + Instrument Sans + JetBrains Mono (~340 kB total)
 
 ```
         CoinGecko public API ─┐
-   optional demo API key ────┤──► lib/coingecko.ts
+   optional Demo/paid key ───┤──► lib/coingecko.ts
                              │      /coins/markets + /global
                              ▼
                    lib/markets.ts getMarketSnapshot()
@@ -181,7 +181,7 @@ Fonts are self-hosted because:
 
 ## Security
 
-- `COINGECKO_API_KEY` is read only in server modules and is never referenced from a client component.
+- `COINGECKO_API_KEY` and `COINGECKO_API_TIER` are read only in server modules and are never referenced from a client component. The paid path uses `https://pro-api.coingecko.com/api/v3` and sends the key only in the server-side `x-cg-pro-api-key` header.
 - All external links/emails are static strings. Story bodies are stored as plain
   text and parsed into typed blocks; they are never rendered as raw HTML. The
   only `dangerouslySetInnerHTML` use is trusted JSON-LD.
