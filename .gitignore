@@ -17,6 +17,9 @@ dist/
 .env*
 !.env.example
 
+# Local review archive
+MOSPHER-COMPLETE-REVIEW.zip
+
 # Secrets and private keys
 *.pem
 *.key
