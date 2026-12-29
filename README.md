@@ -1,6 +1,6 @@
 # MOSPHER
 
-**Intelligence moves markets.** A Solana-native crypto news, financial-intelligence and on-chain discovery platform.
+**Intelligence moves markets.** MOSPHER is a Solana-powered social publishing platform and creator economy connecting journalism, market intelligence, token discovery and optional creator token launches.
 
 MOSPHER connects independent reporting to the assets, events and on-chain records behind it. A story is not an isolated article: it carries a verification state, a source trail and links to the market context it describes.
 
@@ -12,10 +12,19 @@ This repository contains the complete frontend, light editorial system and intel
 
 - **A full editorial frontend** — homepage, the wire, article pages, markets, asset detail pages, event tracker, creator programme, membership, about, standards, contact and legal pages.
 - **Creator Studio** — authenticated creator accounts, a persisted draft editor with structured sources, asset linking, a publish checklist and reader preview, plus dated corrections, retraction and byline editing. Supabase Auth/Postgres when configured; a clearly labelled local file store otherwise.
+- **Optional creator tokens** — creators can associate an existing SPL token mint with a publication, or use the Creator Studio's Meteora Dynamic Bonding Curve (DBC) workspace for an optional Devnet launch when its on-chain configuration and operator gates pass. Publishing never requires a token.
 - **A real design system** — self-hosted type, tokens, components, motion and responsive layouts, built for the brand rather than borrowed from a template.
 - **Server-side market data** - CoinGecko through `/api/markets` (keyless, Demo or paid Analyst/Pro), cached for 30-60 seconds, with global aggregates, Alternative.me sentiment, real category narratives (`/coins/categories`), trending (`/search/trending`), a rules-based recap labelled "not AI" and a desk-curated DexScreener watchlist. Every source and live/sample state is labelled; missing categories render as unavailable rather than sample values.
 - **Search** — a keyboard-first command palette (`⌘K` / `/`) across stories, events, assets and pages.
 - **SEO and syndication** — per-page metadata, JSON-LD for articles, sitemap, robots and a working RSS feed.
+
+MOSPHER connects tokens to identifiable creators, published reporting and
+reader communities. That context supports discovery and accountability; it does
+not make a token an endorsement, a claim on publication revenue or a guarantee
+of access, price or returns. CoinGecko remains the market-data provider, while
+DexScreener supplies Solana pair discovery and the curated token watchlist.
+Meteora DBC is optional launch infrastructure, not a replacement for either
+market-data source.
 
 ## Quick start
 
@@ -60,12 +69,21 @@ Without `COINGECKO_API_KEY` the public CoinGecko endpoints are still used. A pai
 | `MOSPHER_AI_MODEL` | Model your provider account can access; MOSPHER does not guess one | With AI |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Server-side AI key for the selected provider | With AI |
 | `MOSPHER_AI_BASE_URL` | Optional HTTPS-compatible gateway; localhost allowed for local gateways | No |
-| `PUMPFUN_*` | Retired provider placeholders kept only for the disabled 501 stub; no UI, no launch path and nothing is enabled | No |
+| `SOLANA_DBC_CONFIG_ADDRESS` | Meteora DBC PoolConfig address used for status, launch policy, pool reads and fee claims | For DBC |
+| `SOLANA_DBC_ENABLE_CREATE` | Operator switch for DBC pool creation; a valid on-chain config and Devnet are also required | For DBC launches |
+| `SOLANA_DBC_VERIFIED` | Operator-recorded end-to-end launch/claim verification flag; the value alone does not prove verification | Optional; keep `false` until verified |
+| `SOLANA_DBC_MIN_CREATOR_FEE_PERCENT` | Minimum creator trading-fee share accepted by launch policy (default 50) | No |
+| `DBC_FEE_CLAIMER` | Public address expected to claim the DBC partner share from the on-chain config | For DBC config |
+| `DBC_LEFTOVER_RECEIVER` | Public address configured to receive leftover quote tokens | For DBC config |
+| `DBC_ALLOW_TREASURY_AS_CLAIMER` | Explicitly permits reusing the publication-fee treasury as DBC fee claimer | No; only if intentional |
+| `DBC_OPERATOR_KEYPAIR` | Optional path for the local DBC config CLI; the wallet-signed Studio setup does not need it | Local CLI only; never deploy a keypair |
 
 The complete list, including AI limits and the optional Playwright Supabase
 variables, is in [`.env.example`](./.env.example). Only `NEXT_PUBLIC_*` values
 are exposed to the browser; never prefix a service-role, AI, CoinGecko or wallet
 secret with `NEXT_PUBLIC_`.
+DBC addresses are public chain addresses, not private keys. A configured
+PoolConfig or environment flag is not proof that a funded launch succeeded.
 
 Without the two public Supabase values, signup/login and publishing use a local
 file store on a writable development machine and the studio labels it **Local
@@ -139,6 +157,17 @@ execution and an earnings ledger do not exist, shows no invented balance, and
 never treats a publication fee as creator earnings. No payout runs
 automatically.
 
+**Meteora DBC:** `/studio/tokens` contains the optional DBC configuration,
+launch, pool and fee-claim workspace. Pool creation builds an unsigned
+transaction, checks policy and runs a read-only simulation, then waits for the
+connected wallet to approve and sign. MOSPHER does not hold the creator's key.
+The on-chain PoolConfig controls the creator trading-fee share and partner
+fee-claimer address. Separate creator and partner claims are built as unsigned
+transactions and require the corresponding wallet. The dashboard reads pool
+and fee state from the DBC program; MOSPHER has no automated payout ledger. This
+integration is Devnet-only. No production/mainnet launch or successful funded
+launch is claimed, and completed Devnet curves require manual migration.
+
 **AI and CoinGecko are optional.** Missing credentials produce deterministic
 editorial fallbacks and labelled sample market data, never fabricated live
 values.
@@ -166,6 +195,7 @@ values.
 | `/studio` | Creator Studio dashboard for the signed-in creator |
 | `/studio/new` | Persisted story editor with sources, assets, preview and publish gate |
 | `/studio/profile` | Public byline and profile settings |
+| `/studio/tokens` | Optional SPL token association, Meteora DBC configuration, Devnet launch workspace and on-chain pool/fee views |
 | `/studio/review` | Editorial review queue for editors |
 | `/studio/payments` | Creator payment ledger and checkout hand-off |
 | `/studio/payouts` | Payout wallet link/verify; states that payout execution is not enabled |
@@ -187,7 +217,7 @@ components/
 lib/
   content/          Typed editorial content, topic desks and creator profiles
   publishing/       Shared types, validation, Supabase adapter, local store, auth and public mapping
-  solana/           Chain config, mint/metadata, DEX discovery, wallet proof, fees, Meteora DBC and the retired Pump.fun stub
+  solana/           Chain config, mint/metadata, CoinGecko and DexScreener discovery, wallet proof, publication fees and Meteora DBC
   markets.ts        Snapshot builder: live CoinGecko or labelled sample
   sentiment.ts      Alternative.me Fear & Greed, server-side
   dexscreener.ts    Curated Solana token watchlist, server-side
@@ -222,6 +252,7 @@ scripts/            Font fetch, brand guard and integration verification
 - [`docs/SUPABASE_SETUP.md`](./docs/SUPABASE_SETUP.md) — variables, all seven migration files, RLS checks and editorial workflow verification.
 - [`docs/AI_PROVIDER.md`](./docs/AI_PROVIDER.md) — provider/model/key setup, fallback labels and `npm run ai:verify`.
 - [`docs/SOLANA_PAYMENTS.md`](./docs/SOLANA_PAYMENTS.md) — verification checks, funded devnet procedure and mainnet gates.
+- [`docs/METEORA_DBC.md`](./docs/METEORA_DBC.md) — DBC policy, wallet-signed Devnet configuration, optional launch and separate creator/partner fee-claim flows.
 - [`docs/COINGECKO.md`](./docs/COINGECKO.md) — tier/header handling, caching, attribution and the 31 December 2026 key expiry.
 
 ## Status
@@ -236,10 +267,12 @@ Solflare and Backpack plus Solana Wallet Standard wallets, with account-change
 and network-mismatch handling. A real devnet payment has **not** been settled
 here: a treasury is configured but no funded disposable payer wallet is, so
 verification is exercised against controlled RPC fixtures and a real Ed25519
-ownership signature. The retired Pump.fun endpoint remains a 501 stub with no
-user-facing launch option. Optional Meteora DBC launches are discoverable from
-the Studio but stay preview-only until a Devnet PoolConfig is configured and
-verified. Billing and on-chain payout execution are **not** connected; `/studio/payouts` links a
+ownership signature. Meteora DBC configuration, unsigned transaction building,
+policy checks, wallet approval flows, pool reads and separate creator/partner
+claim paths are implemented for Devnet. A successful funded launch and claim
+have not been confirmed; keep `SOLANA_DBC_VERIFIED=false` until they are tested.
+No mainnet launch, automated migration, billing or on-chain payout execution is
+claimed. `/studio/payouts` links a
 destination and states that execution is unavailable. Every affected surface
 states this explicitly. See `DEVELOPMENT_STATUS.md` for the verified build state.
 
