@@ -12,6 +12,10 @@ next-env.d.ts
 # Production
 build/
 dist/
+# The patched bigint-buffer local dependency needs its runtime entrypoint in
+# source deployments. Keep this dependency's dist files tracked.
+!vendor/bigint-buffer/dist/
+!vendor/bigint-buffer/dist/**
 
 # Environment (keep the documented example)
 .env*
