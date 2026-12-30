@@ -7,9 +7,8 @@ import { PublishingError } from '@/lib/publishing/errors';
  *
  * Metaplex only stores the URI; wallets and explorers resolve it later. A URI
  * that 404s, serves HTML, or describes a different token produces a launch that
- * looks successful on-chain but is unusable and misleading. MOSPHER does not
- * host metadata: this check confirms the creator's document is reachable and
- * internally consistent, nothing more.
+ * looks successful on-chain but is unusable and misleading. This validates
+ * generated MOSPHER metadata as well as compatible pre-hosted creator metadata.
  */
 
 export type MetadataFetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -25,6 +24,7 @@ export type MetadataUriOptions = {
   timeoutMs?: number;
   /** Test seam; production uses DNS resolution to reject private addresses. */
   resolveHost?: (hostname: string) => Promise<string[]>;
+  requireApplicationJson?: boolean;
 };
 
 const MAX_BYTES = 64 * 1024;
@@ -187,7 +187,8 @@ export const validateMetadataUri = async (
       blockers: [`The metadata URI returned HTTP ${response.status}. It must return the JSON document.`],
     };
   }
-  if (!/^application\/(ld\+)?json\b/i.test(response.headers.get('content-type') ?? '')) {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!(options.requireApplicationJson ? /^application\/json\b/i : /^application\/(ld\+)?json\b/i).test(contentType)) {
     return {
       ok: false,
       blockers: ['The metadata URI must return JSON (content-type application/json).'],
@@ -228,9 +229,40 @@ export const validateMetadataUri = async (
   }
 
   if (!imageReference(document.image)) {
-    blockers.push(
-      'The metadata document needs an image using https://, ipfs:// or ar:// (a relative or data: value is not usable by wallets).',
-    );
+    blockers.push('The metadata document needs an image using https://, ipfs:// or ar://.');
+  } else if (/^https:\/\//i.test(document.image as string)) {
+    const imageUrl = document.image as string;
+    const imageHost = new URL(imageUrl).hostname.replace(/^\[|\]$/g, '');
+    let publicImageHost = true;
+    if (resolveHost) {
+      try {
+        const addresses = await resolveHost(imageHost);
+        publicImageHost = addresses.length > 0 && !addresses.some(isPrivateAddress);
+      } catch {
+        publicImageHost = false;
+      }
+    }
+    if (!publicImageHost) {
+      blockers.push('The token image must resolve to a public host.');
+    } else {
+      const imageController = new AbortController();
+      const imageTimer = setTimeout(() => imageController.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      try {
+        const imageResponse = await fetchImpl(imageUrl, {
+          method: 'GET', redirect: 'error', signal: imageController.signal,
+          headers: { accept: 'image/*' }, cache: 'no-store',
+        });
+        if (imageResponse.status !== 200) blockers.push(`The token image returned HTTP ${imageResponse.status}; it must return HTTP 200.`);
+        else if (!/^image\//i.test(imageResponse.headers.get('content-type') ?? '')) {
+          blockers.push('The token image URL must return an image content type.');
+        }
+        await imageResponse.body?.cancel().catch(() => undefined);
+      } catch {
+        blockers.push('The token image URL could not be reached.');
+      } finally {
+        clearTimeout(imageTimer);
+      }
+    }
   }
 
   return { ok: blockers.length === 0, blockers, document };

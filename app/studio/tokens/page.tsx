@@ -39,6 +39,13 @@ export default async function StudioTokensPage() {
       articleSlug: article.slug,
     })),
   );
+  const publications = articles.map((article) => ({
+    id: article.id,
+    title: article.title,
+    description: article.dek,
+    slug: article.slug,
+    coverImageUrl: article.featuredImageUrl ?? null,
+  }));
   const config = publicSolanaConfig();
 
   return (
@@ -64,6 +71,7 @@ export default async function StudioTokensPage() {
       <CreatorTokenStudio
         cluster={config.cluster}
         associations={associations}
+        publications={publications}
         isAdministrator={canAdministerMonetisation(profile)}
         profileWallet={profile.walletAddress ?? null}
       />

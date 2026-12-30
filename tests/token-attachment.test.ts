@@ -43,13 +43,23 @@ describe('token attachment payload', () => {
     assert.doesNotMatch(sql, /drop\s+(table|column)/i);
   });
 
+  it('adds token creator attribution without conflating publication ownership', async () => {
+    const sql = await readFile(
+      path.join(process.cwd(), 'supabase', 'migrations', '20261230120000_token_creator_attribution.sql'),
+      'utf8',
+    );
+    assert.match(sql, /add column if not exists creator_id uuid references public\.profiles\(id\)/i);
+    assert.match(sql, /on delete set null/i);
+    assert.doesNotMatch(sql, /update public\.publications|set creator_id/i);
+  });
+
   it('makes the schema verifier check the column contract', async () => {
     const script = await readFile(
       path.join(process.cwd(), 'scripts', 'check-supabase-schema.mjs'),
       'utf8',
     );
     assert.match(script, /coingecko_id/);
-    assert.match(script, /tokens\.coingecko_id column contract/);
+    assert.match(script, /tokens creator and metadata column contract/);
   });
 
   it('keeps the route verifying the id before attach', async () => {

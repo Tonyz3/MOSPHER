@@ -32,6 +32,14 @@ export type AssociatedToken = ArticleToken & {
   articleSlug: string;
 };
 
+export type TokenLaunchPublication = {
+  id: string;
+  title: string;
+  description: string;
+  slug: string;
+  coverImageUrl: string | null;
+};
+
 const short = (value: string) => `${value.slice(0, 6)}…${value.slice(-6)}`;
 
 const explorer = (value: string, kind: 'address' | 'tx', cluster: SolanaCluster) =>
@@ -85,11 +93,13 @@ const base64ToBytes = (value: string) =>
 export function CreatorTokenStudio({
   cluster,
   associations,
+  publications,
   isAdministrator,
   profileWallet,
 }: {
   cluster: SolanaCluster;
   associations: AssociatedToken[];
+  publications: TokenLaunchPublication[];
   /** Server-derived: this profile can administer the PoolConfig workflow. */
   isAdministrator: boolean;
   /** The payout wallet linked to the profile, if any. */
@@ -101,7 +111,7 @@ export function CreatorTokenStudio({
   const [statusError, setStatusError] = useState<string | null>(null);
   const [poolError, setPoolError] = useState<string | null>(null);
   const [loading, setLoading] = useState<
-    'status' | 'pools' | 'create' | 'claim' | 'config' | 'partner' | 'partner-claim' | null
+    'status' | 'pools' | 'create' | 'upload' | 'verify' | 'prepare' | 'claim' | 'config' | 'partner' | 'partner-claim' | null
   >('status');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -114,13 +124,27 @@ export function CreatorTokenStudio({
     mintAddress: string;
     transaction: import('@solana/web3.js').Transaction;
     inspection: DbcLaunchInspection;
+    metadataUri: string;
+    publicationId: string | null;
+    name: string;
+    symbol: string;
   } | null>(null);
   const [sessionClaims, setSessionClaims] = useState<
     Array<{ pool: string; signature: string; at: string; scope?: 'creator' | 'partner' }>
   >([]);
-  const [form, setForm] = useState({ name: '', symbol: '', uri: '' });
-  const metadata = checkDbcMetadata(form);
-  const metadataTouched = Boolean(form.name.trim() || form.symbol.trim() || form.uri.trim());
+  const [form, setForm] = useState({ name: '', symbol: '', description: '', publicationId: '' });
+  const [logo, setLogo] = useState<File | null>(null);
+  const selectedPublication = publications.find((publication) => publication.id === form.publicationId);
+  const metadata = checkDbcMetadata({ name: form.name, symbol: form.symbol, uri: 'https://metadata.mospher.news/metadata.json' });
+  const metadataTouched = Boolean(form.name.trim() || form.symbol.trim() || form.description.trim());
+  const metadataReady = metadata.ok && Boolean(form.description.trim()) && form.description.length <= 500 && Boolean(logo || selectedPublication?.coverImageUrl);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!logo) { setLogoPreview(null); return; }
+    const previewUrl = URL.createObjectURL(logo);
+    setLogoPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [logo]);
 
   // Wallet-signed PoolConfig creation. The config keypair lives only in this
   // ref: it is never rendered, serialized or sent to the server.
@@ -273,7 +297,7 @@ export function CreatorTokenStudio({
   const launchButtonLabel =
     loading === 'create'
       ? pendingLaunch
-        ? 'Waiting for wallet…'
+        ? 'Awaiting wallet approval…'
         : 'Building transaction…'
       : pendingLaunch
         ? 'Transaction ready · review below'
@@ -294,13 +318,26 @@ export function CreatorTokenStudio({
   }, [pools]);
 
   const prepareLaunch = async () => {
-    if (!creator || !createReady || loading !== null || pendingLaunch) return;
+    if (!creator || !createReady || loading !== null || pendingLaunch || !metadataReady) return;
     setLoading('create');
     setError(null);
     setNotice(null);
     setCreatedMint(null);
     try {
       const { Keypair, Transaction } = await import('@solana/web3.js');
+      setLoading('upload');
+      const metadataForm = new FormData();
+      metadataForm.set('name', form.name);
+      metadataForm.set('symbol', form.symbol);
+      metadataForm.set('description', form.description);
+      if (form.publicationId) metadataForm.set('publicationId', form.publicationId);
+      if (logo) metadataForm.set('image', logo);
+      const metadataResponse = await fetch('/api/solana/metadata', { method: 'POST', body: metadataForm });
+      const metadataPayload = (await metadataResponse.json()) as { metadataUri?: string; error?: string };
+      if (!metadataResponse.ok || !metadataPayload.metadataUri) {
+        throw new Error(metadataPayload.error ?? 'Could not host token metadata.');
+      }
+      setLoading('prepare');
       // The base mint keypair exists only in this browser tab. The DBC program
       // creates the mint on-chain; MOSPHER never receives the secret key.
       const mint = Keypair.generate();
@@ -312,7 +349,7 @@ export function CreatorTokenStudio({
           baseMint: mint.publicKey.toBase58(),
           name: form.name,
           symbol: form.symbol,
-          uri: form.uri,
+          uri: metadataPayload.metadataUri,
         }),
       });
       const payload = (await response.json()) as {
@@ -329,6 +366,10 @@ export function CreatorTokenStudio({
         mintAddress: mint.publicKey.toBase58(),
         transaction: Transaction.from(base64ToBytes(payload.transaction)),
         inspection: payload.inspection,
+        metadataUri: metadataPayload.metadataUri,
+        publicationId: form.publicationId || null,
+        name: form.name.trim(),
+        symbol: form.symbol.trim(),
       });
     } catch (caught) {
       launchKeypair.current = null;
@@ -356,14 +397,31 @@ export function CreatorTokenStudio({
           }),
         ),
       );
-
       launchKeypair.current = null;
       setPendingLaunch(null);
       setCreatedMint(pending.mintAddress);
-      setNotice(
-        `Launch submitted (${short(signature)}). The mint and pool exist once the transaction confirms.`,
-      );
-      setForm({ name: '', symbol: '', uri: '' });
+
+      const registerResponse = await fetch('/api/solana/dbc/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          mint: pending.mintAddress,
+          creator,
+          signature,
+          metadataUri: pending.metadataUri,
+          name: pending.name,
+          symbol: pending.symbol,
+          publicationId: pending.publicationId,
+        }),
+      });
+      const registerPayload = await registerResponse.json() as { error?: string };
+      if (!registerResponse.ok) {
+        throw new Error(registerPayload.error ?? 'The transaction was sent, but MOSPHER could not verify and register it yet.');
+      }
+
+      setNotice(`Launch confirmed (${short(signature)}). Your token is registered${pending.publicationId ? ' with its publication' : ''}.`);
+      setForm({ name: '', symbol: '', description: '', publicationId: '' });
+      setLogo(null);
       window.setTimeout(() => {
         if (creator) void loadPools(creator);
       }, 2500);
@@ -784,7 +842,7 @@ export function CreatorTokenStudio({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="block">
                 <span className="label flex items-center justify-between gap-2">
                   Token name
@@ -799,7 +857,7 @@ export function CreatorTokenStudio({
                 <input
                   value={form.name}
                   onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                  disabled={loading === 'create' || Boolean(pendingLaunch)}
+                  disabled={loading !== null || Boolean(pendingLaunch)}
                   maxLength={32}
                   placeholder="MOSPHER Notes"
                   className="mt-1 h-8 w-full rounded-xs border border-line bg-ink-raised px-2 font-mono text-[10px] text-paper outline-none placeholder:text-faint/50 focus:border-paper disabled:opacity-50"
@@ -821,7 +879,7 @@ export function CreatorTokenStudio({
                   onChange={(event) =>
                     setForm((current) => ({ ...current, symbol: event.target.value.toUpperCase() }))
                   }
-                  disabled={loading === 'create' || Boolean(pendingLaunch)}
+                  disabled={loading !== null || Boolean(pendingLaunch)}
                   maxLength={10}
                   placeholder="MPH"
                   className="mt-1 h-8 w-full rounded-xs border border-line bg-ink-raised px-2 font-mono text-[10px] text-paper outline-none placeholder:text-faint/50 focus:border-paper disabled:opacity-50"
@@ -829,24 +887,69 @@ export function CreatorTokenStudio({
               </label>
               <label className="block">
                 <span className="label flex items-center justify-between gap-2">
-                  Metadata URI
+                  Token description
                   <span
-                    className={`font-mono text-[7px] ${
-                      metadata.bytes.uri > metadata.max.uriBytes ? 'text-down' : 'text-faint'
-                    }`}
+                    className={`font-mono text-[7px] ${form.description.length > 500 ? 'text-down' : 'text-faint'}`}
                   >
-                    {metadata.bytes.uri}/{metadata.max.uriBytes} B
+                    {form.description.length}/500
                   </span>
                 </span>
-                <input
-                  value={form.uri}
-                  onChange={(event) => setForm((current) => ({ ...current, uri: event.target.value }))}
+                <textarea
+                  value={form.description}
+                  onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
                   disabled={loading === 'create' || Boolean(pendingLaunch)}
-                  placeholder="https://…"
-                  className="mt-1 h-8 w-full rounded-xs border border-line bg-ink-raised px-2 font-mono text-[10px] text-paper outline-none placeholder:text-faint/50 focus:border-paper disabled:opacity-50"
+                  maxLength={501}
+                  rows={3}
+                  placeholder="What is this token for?"
+                  className="mt-1 w-full rounded-xs border border-line bg-ink-raised px-2 py-2 font-mono text-[10px] text-paper outline-none placeholder:text-faint/50 focus:border-paper disabled:opacity-50"
                 />
               </label>
             </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="block">
+                <span className="label">Publication (optional)</span>
+                <select
+                  value={form.publicationId}
+                  onChange={(event) => {
+                    const publicationId = event.target.value;
+                    const publication = publications.find((item) => item.id === publicationId);
+                    setForm((current) => ({
+                      ...current,
+                      publicationId,
+                      description: current.description.trim() ? current.description : publication?.description ?? '',
+                    }));
+                  }}
+                  disabled={loading !== null || Boolean(pendingLaunch)}
+                  className="mt-1 h-8 w-full rounded-xs border border-line bg-ink-raised px-2 font-mono text-[10px] text-paper outline-none focus:border-paper disabled:opacity-50"
+                >
+                  <option value="">Standalone token</option>
+                  {publications.map((publication) => (
+                    <option key={publication.id} value={publication.id}>{publication.title}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="label">Token logo · PNG, JPEG, WebP or GIF · up to 5 MB</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={(event) => setLogo(event.target.files?.[0] ?? null)}
+                  disabled={loading !== null || Boolean(pendingLaunch)}
+                  className="mt-1 block h-8 w-full text-[9px] text-paper file:mr-2 file:h-8 file:border file:border-line file:bg-ink-raised file:px-2 file:font-mono file:text-[9px]"
+                />
+              </label>
+            </div>
+            {selectedPublication?.coverImageUrl && !logo && (
+              <p className="mt-1 text-[9px] text-faint">The publication cover will be reused as the token logo. Upload an image to replace it.</p>
+            )}
+            {(logo || selectedPublication?.coverImageUrl) && (
+              <div className="mt-2 flex items-center gap-2 border border-line bg-panel/30 p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={logoPreview ?? selectedPublication?.coverImageUrl ?? ''} alt="Token preview" className="h-12 w-12 rounded object-cover" />
+                <div><p className="text-[10px] text-paper">{form.name.trim() || 'Token preview'} {form.symbol && `· ${form.symbol}`}</p><p className="text-[9px] text-faint">{form.description || 'Add a description to complete the preview.'}</p></div>
+              </div>
+            )}
 
             <p
               className={`text-[9px] leading-relaxed ${
@@ -855,7 +958,7 @@ export function CreatorTokenStudio({
             >
               {metadataTouched && !metadata.ok
                 ? metadata.blockers.join(' ')
-                : 'Required: a token name, symbol and HTTPS metadata URI. Metaplex limits are measured in UTF-8 bytes: 32 name, 10 symbol, 200 URI. The DBC program creates the 6–9 decimal SPL mint and its metadata, so you do not pre-create the mint.'}
+                : 'Add a name, symbol, description and logo. MOSPHER hosts and verifies your metadata automatically; the generated HTTPS URI must fit Metaplex’s 200-byte limit. The DBC program still creates the SPL mint and on-chain metadata.'}
             </p>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -866,12 +969,12 @@ export function CreatorTokenStudio({
                   !createReady ||
                   loading !== null ||
                   pendingLaunch !== null ||
-                  !metadata.ok
+                  !metadataReady
                 }
                 className="btn btn-signal h-8 px-3 text-[9.5px] disabled:opacity-40"
               >
                 <Rocket size={11} />
-                {launchButtonLabel}
+                {loading === 'upload' ? 'Uploading logo · generating metadata…' : loading === 'prepare' ? 'Verifying metadata · preparing launch transaction…' : launchButtonLabel}
               </button>
               <span className="font-mono text-[7.5px] uppercase tracking-[0.1em] text-faint">
                 The DBC program creates the mint · your wallet and the new mint keypair sign

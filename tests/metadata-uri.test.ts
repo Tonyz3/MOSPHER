@@ -7,8 +7,10 @@ const uri = 'https://metadata.example/token.json';
 const respond = (body: unknown, status = 200, contentType = 'application/json') =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': contentType } });
 
-const fetchWith = (response: Response | (() => Promise<Response>)): MetadataFetch => async () =>
-  typeof response === 'function' ? response() : response;
+const fetchWith = (response: Response | (() => Promise<Response>)): MetadataFetch => async (input) => {
+  if (String(input).endsWith('/logo.png')) return new Response('image', { headers: { 'content-type': 'image/png' } });
+  return typeof response === 'function' ? response() : response;
+};
 
 const document = {
   name: 'MOSPHER Notes',
@@ -66,6 +68,13 @@ describe('metadata URI validation', () => {
 
     const html = await check({}, fetchWith(respond({ ...document }, 200, 'text/html')));
     assert.match(html.blockers.join(' '), /must return JSON/);
+    const ldJson = await check({}, fetchWith(respond(document, 200, 'application/ld+json')));
+    assert.equal(ldJson.ok, true);
+    const strictLdJson = await validateMetadataUri(
+      { name: 'MOSPHER Notes', symbol: 'NOTE', uri },
+      { fetchImpl: fetchWith(respond(document, 200, 'application/ld+json')), requireApplicationJson: true },
+    );
+    assert.match(strictLdJson.blockers.join(' '), /must return JSON/);
 
     const invalid = await check({}, fetchWith(new Response('{oops', { headers: { 'content-type': 'application/json' } })));
     assert.match(invalid.blockers.join(' '), /valid JSON/);
@@ -73,9 +82,11 @@ describe('metadata URI validation', () => {
 
   it('never fetches a private or non-HTTPS host', async () => {
     let called = false;
-    const fetchImpl: MetadataFetch = async () => {
+    const fetchImpl: MetadataFetch = async (input) => {
       called = true;
-      return respond(document);
+      return String(input).endsWith('.png')
+        ? new Response('image', { headers: { 'content-type': 'image/png' } })
+        : respond(document);
     };
 
     for (const candidate of [
@@ -112,12 +123,28 @@ describe('metadata URI validation', () => {
   it('does not follow redirects', async () => {
     let captured: RequestInit | undefined;
     const fetchImpl: MetadataFetch = async (_input, init) => {
+      if (init?.headers && (init.headers as Record<string, string>).accept === 'image/*') {
+        return new Response('image', { headers: { 'content-type': 'image/png' } });
+      }
       captured = init;
       return respond(document);
     };
     const result = await check({}, fetchImpl);
     assert.equal(result.ok, true);
     assert.equal(captured?.redirect, 'error');
+  });
+
+  it('rejects a missing or non-image logo even when the metadata JSON is valid', async () => {
+    const missingLogo: MetadataFetch = async (input) => String(input).endsWith('.png')
+      ? new Response('missing', { status: 404, headers: { 'content-type': 'text/plain' } })
+      : respond(document);
+    const result = await check({}, missingLogo);
+    assert.match(result.blockers.join(' '), /token image returned HTTP 404/);
+    const htmlLogo: MetadataFetch = async (input) => String(input).endsWith('.png')
+      ? new Response('<html/>', { headers: { 'content-type': 'text/html' } })
+      : respond(document);
+    const html = await check({}, htmlLogo);
+    assert.match(html.blockers.join(' '), /image content type/);
   });
 
   it('rejects a document above 64 KB even without a content-length header', async () => {

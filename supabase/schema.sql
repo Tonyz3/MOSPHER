@@ -194,6 +194,7 @@ create table public.event_assets (
 
 create table public.tokens (
   id uuid primary key default gen_random_uuid(),
+  creator_id uuid references public.profiles(id) on delete set null,
   chain text not null default 'solana',
   mint_address text not null unique,
   name text,

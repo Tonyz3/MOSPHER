@@ -52,7 +52,7 @@ const EDITORIAL_COLUMNS =
   'id, publication_id, slug, note, position, active, created_by, created_at, updated_at';
 
 const TOKEN_COLUMNS =
-  'id, mint_address, coingecko_id, decimals, program, metadata_source, cluster, verified_at';
+  'id, creator_id, mint_address, coingecko_id, decimals, program, metadata_source, cluster, verified_at';
 
 const PUBLIC_PROFILE_COLUMNS =
   'id, username, display_name, bio, avatar_url, role, created_at, expertise, location, website_url, twitter_url, telegram_url, other_url, verification, verified_at, featured, updated_at';
@@ -120,12 +120,12 @@ record(
   columns.error ? columns.error.message : EDITORIAL_COLUMNS,
 );
 
-// Migration 20261210120000 adds tokens.coingecko_id. Token attachment writes
-// this column; without it PostgREST returns 42703 and every attach fails.
+// Token attachment and DBC launch registration write creator and CoinGecko
+// attribution; the complete contract is checked before routes depend on it.
 const tokenColumns = await service.from('tokens').select(TOKEN_COLUMNS).limit(1);
 record(
   !tokenColumns.error,
-  'tokens.coingecko_id column contract',
+  'tokens creator and metadata column contract',
   tokenColumns.error ? tokenColumns.error.message : TOKEN_COLUMNS,
 );
 

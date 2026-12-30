@@ -5,6 +5,10 @@ Bonding Curve (DBC), plus a read-only creator fee dashboard. Publishing a story
 never requires a token, and a token is never an endorsement, a support mechanism
 or a price claim.
 
+Launch metadata is generated and hosted by MOSPHER using Supabase Storage; see
+[`TOKEN_METADATA_HOSTING.md`](TOKEN_METADATA_HOSTING.md) for the bucket and
+creator/publication attribution contract.
+
 This document records what was verified against primary sources, what the code
 does, and what is deliberately unavailable. Last reviewed **11 December 2026**.
 
@@ -163,9 +167,9 @@ The MOSPHER Devnet PoolConfig now exists at
 `AXnJvRM17k1Hg3TqFCz9fdahjnUhEWcZnSQoSAUR1Cjp`, created by signature
 `5yjMGrnQRtZHXmJ1aMJdBhHQmU8bBEHHBkx79pP8hCKJtkN3unhTZzABkQmBC4axDRUfv9phaVuKWzFyAaZtx2dq`.
 It is registered in `SOLANA_DBC_CONFIG_ADDRESS` and passes the read-only policy
-check. Creation is enabled with `SOLANA_DBC_ENABLE_CREATE=true` for the first
-funded Devnet launch; the verified badge stays off until that launch and a
-creator-fee claim have succeeded.
+check. Creation remains disabled (`SOLANA_DBC_ENABLE_CREATE=false`) until a
+funded Devnet launch has been simulated and completed. The verified badge stays
+off until the launch and a creator-fee claim have succeeded.
 
 ### Wallet-signed creation
 
